@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#fbf9f3"/>
+  <!-- Red margin line -->
+  <line x1="112" y1="0" x2="112" y2="1200" stroke="#d88f8a" stroke-width="1.5"/>
+  <line x1="118" y1="0" x2="118" y2="1200" stroke="#e4b0ac" stroke-width="1"/>
+  <!-- Horizontal ruled lines -->
+  <g stroke="#d5dce6" stroke-width="1">
+    <line x1="0" y1="110" x2="900" y2="110"/>
+    <line x1="0" y1="158" x2="900" y2="158"/>
+    <line x1="0" y1="206" x2="900" y2="206"/>
+    <line x1="0" y1="254" x2="900" y2="254"/>
+    <line x1="0" y1="302" x2="900" y2="302"/>
+    <line x1="0" y1="350" x2="900" y2="350"/>
+    <line x1="0" y1="398" x2="900" y2="398"/>
+    <line x1="0" y1="446" x2="900" y2="446"/>
+    <line x1="0" y1="494" x2="900" y2="494"/>
+    <line x1="0" y1="542" x2="900" y2="542"/>
+    <line x1="0" y1="590" x2="900" y2="590"/>
+    <line x1="0" y1="638" x2="900" y2="638"/>
+    <line x1="0" y1="686" x2="900" y2="686"/>
+    <line x1="0" y1="734" x2="900" y2="734"/>
+    <line x1="0" y1="782" x2="900" y2="782"/>
+    <line x1="0" y1="830" x2="900" y2="830"/>
+    <line x1="0" y1="878" x2="900" y2="878"/>
+    <line x1="0" y1="926" x2="900" y2="926"/>
+    <line x1="0" y1="974" x2="900" y2="974"/>
+    <line x1="0" y1="1022" x2="900" y2="1022"/>
+    <line x1="0" y1="1070" x2="900" y2="1070"/>
+    <line x1="0" y1="1118" x2="900" y2="1118"/>
+  </g>
+  <!-- Header -->
+  <text x="136" y="72" font-family="Georgia, serif" font-size="22" fill="#2c3556">Name: Ananya Sharma</text>
+  <text x="580" y="72" font-family="Georgia, serif" font-size="22" fill="#2c3556">Roll No: 24CS01</text>
+  <text x="770" y="102" font-family="Georgia, serif" font-size="16" fill="#6b675e">Page 1</text>
+  <!-- Q1 -->
+  <text x="46" y="152" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q1.</text>
+  <text x="136" y="150" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">Photosynthesis is the process by which green plants convert</text>
+  <text x="136" y="198" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">carbon dioxide and water into glucose and oxygen using</text>
+  <text x="136" y="246" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">sunlight absorbed by chlorophyll in the chloroplasts.</text>
+  <text x="136" y="294" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">Equation: 6CO2 + 6H2O -> C6H12O6 + 6O2. Light reaction</text>
+  <text x="136" y="342" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">splits water in thylakoids to make ATP and NADPH; Calvin</text>
+  <text x="136" y="390" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">cycle fixes CO2 into sugar inside the stroma.</text>
+  <!-- Q2 -->
+  <text x="46" y="488" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q2.</text>
+  <text x="136" y="486" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">Mitosis produces two genetically identical diploid daughter</text>
+  <text x="136" y="534" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">cells for growth and tissue repair through one division.</text>
+  <text x="136" y="582" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">Meiosis involves two divisions (meiosis I and II) and yields</text>
+  <text x="136" y="630" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">four genetically distinct haploid gametes. Crossing over</text>
+  <text x="136" y="678" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">in prophase I creates variation across offspring.</text>
+  <!-- Q3 -->
+  <text x="46" y="776" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q3.</text>
+  <text x="136" y="774" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">An enzyme is a biological catalyst made of protein that</text>
+  <text x="136" y="822" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">lowers the activation energy of a chemical reaction without</text>
+  <text x="136" y="870" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">being consumed. Substrates bind at the active site. High</text>
+  <text x="136" y="918" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">temperature or extreme pH denatures the enzyme, breaking</text>
+  <text x="136" y="966" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">its shape so the substrate no longer fits.</text>
+</svg>

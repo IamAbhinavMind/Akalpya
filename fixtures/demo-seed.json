@@ -1,0 +1,969 @@
+{
+  "exams": [
+    {
+      "id": "exam-bio-101",
+      "title": "Mid-Semester Biology Assessment",
+      "subject": "Biology — Class XII",
+      "created_at": "2026-12-19T09:00:00.000Z"
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-1",
+      "exam_id": "exam-bio-101",
+      "number": 1,
+      "prompt": "Explain the process of photosynthesis with the balanced equation and distinguish between the light reaction and the Calvin cycle.",
+      "topic": "Photosynthesis",
+      "max_marks": 5,
+      "model_answer": "Photosynthesis converts carbon dioxide and water into glucose and oxygen using sunlight captured by chlorophyll in chloroplasts. Balanced equation: 6CO2 + 6H2O -> C6H12O6 + 6O2. The light reaction takes place in thylakoid membranes, splitting water to release O2 and producing ATP and NADPH. The Calvin cycle occurs in the stroma, fixing CO2 into sugar using ATP and NADPH.",
+      "rubric": [
+        { "id": "r-1a", "text": "Defines photosynthesis involving CO2, H2O, sunlight, and chlorophyll", "marks": 1.5 },
+        { "id": "r-1b", "text": "Writes the balanced chemical equation correctly", "marks": 1 },
+        { "id": "r-1c", "text": "Explains light reaction site (thylakoid) and products (ATP, NADPH, O2)", "marks": 1.5 },
+        { "id": "r-1d", "text": "Explains Calvin cycle site (stroma) and CO2 fixation", "marks": 1 }
+      ]
+    },
+    {
+      "id": "q-2",
+      "exam_id": "exam-bio-101",
+      "number": 2,
+      "prompt": "Compare mitosis and meiosis in terms of number of divisions, daughter cells produced, ploidy, and biological significance.",
+      "topic": "Cell Division",
+      "max_marks": 5,
+      "model_answer": "Mitosis consists of a single division producing two genetically identical diploid daughter cells for growth and tissue repair. Meiosis involves two successive divisions producing four genetically distinct haploid gametes for sexual reproduction. Crossing over during prophase I generates genetic variation.",
+      "rubric": [
+        { "id": "r-2a", "text": "States mitosis has one division and yields two identical diploid cells", "marks": 2 },
+        { "id": "r-2b", "text": "States meiosis has two divisions and yields four haploid gametes", "marks": 2 },
+        { "id": "r-2c", "text": "Mentions role in growth/repair vs variation via crossing over", "marks": 1 }
+      ]
+    },
+    {
+      "id": "q-3",
+      "exam_id": "exam-bio-101",
+      "number": 3,
+      "prompt": "What are enzymes? Explain how substrate binding works and describe the effect of high temperature and extreme pH.",
+      "topic": "Enzymes",
+      "max_marks": 5,
+      "model_answer": "Enzymes are protein-based biological catalysts that speed up reactions by lowering activation energy without being consumed. Substrates bind specifically to the active site of the enzyme. High temperature or extreme pH disrupts bonds holding the tertiary structure, denaturing the active site so the substrate can no longer bind.",
+      "rubric": [
+        { "id": "r-3a", "text": "Defines enzymes as biological catalysts made of protein", "marks": 1 },
+        { "id": "r-3b", "text": "States they lower activation energy without being consumed", "marks": 1.5 },
+        { "id": "r-3c", "text": "Explains specific substrate binding at the active site", "marks": 1 },
+        { "id": "r-3d", "text": "Explains denaturation under high temperature or extreme pH", "marks": 1.5 }
+      ]
+    },
+    {
+      "id": "q-4",
+      "exam_id": "exam-bio-101",
+      "number": 4,
+      "prompt": "Define osmosis and explain what happens to an animal cell placed in a hypertonic solution.",
+      "topic": "Osmosis",
+      "max_marks": 5,
+      "model_answer": "Osmosis is the passive net movement of water molecules across a semipermeable membrane from higher water potential to lower water potential. When placed in a hypertonic solution, water leaves the animal cell by exosmosis, causing it to shrink (crenation).",
+      "rubric": [
+        { "id": "r-4a", "text": "Defines net movement of water across a semipermeable membrane", "marks": 2 },
+        { "id": "r-4b", "text": "Specifies passive movement down the water potential gradient", "marks": 1 },
+        { "id": "r-4c", "text": "Predicts water exit and shrinking/crenation in hypertonic solution", "marks": 2 }
+      ]
+    },
+    {
+      "id": "q-5",
+      "exam_id": "exam-bio-101",
+      "number": 5,
+      "prompt": "Trace the main microbial stages of the nitrogen cycle from atmospheric nitrogen to its return to the air.",
+      "topic": "Nitrogen Cycle",
+      "max_marks": 5,
+      "model_answer": "Nitrogen fixation by bacteria like Rhizobium converts atmospheric N2 gas into ammonia. Nitrification converts ammonia into nitrites and then nitrates, which plants assimilate through roots. Ammonification decomposes organic nitrogen back to ammonia. Denitrifying bacteria convert nitrates back into atmospheric N2.",
+      "rubric": [
+        { "id": "r-5a", "text": "Explains nitrogen fixation converting N2 to ammonia (e.g. Rhizobium)", "marks": 1.5 },
+        { "id": "r-5b", "text": "Explains nitrification from ammonia to nitrites and nitrates", "marks": 1.5 },
+        { "id": "r-5c", "text": "Explains plant assimilation or ammonification", "marks": 1 },
+        { "id": "r-5d", "text": "Explains denitrification returning N2 to atmosphere", "marks": 1 }
+      ]
+    }
+  ],
+  "students": [
+    {
+      "id": "stu-ananya",
+      "exam_id": "exam-bio-101",
+      "name": "Ananya Sharma",
+      "roll_no": "24CS01",
+      "status": "ready",
+      "error": null,
+      "processed_at": "2026-12-19T11:20:00.000Z"
+    },
+    {
+      "id": "stu-rohan",
+      "exam_id": "exam-bio-101",
+      "name": "Rohan Kumar",
+      "roll_no": "24CS02",
+      "status": "ready",
+      "error": null,
+      "processed_at": "2026-12-19T11:21:00.000Z"
+    },
+    {
+      "id": "stu-priya",
+      "exam_id": "exam-bio-101",
+      "name": "Priya Verma",
+      "roll_no": "24CS03",
+      "status": "ready",
+      "error": null,
+      "processed_at": "2026-12-19T11:22:00.000Z"
+    },
+    {
+      "id": "stu-vikram",
+      "exam_id": "exam-bio-101",
+      "name": "Vikram Patel",
+      "roll_no": "24CS04",
+      "status": "ready",
+      "error": null,
+      "processed_at": "2026-12-19T11:23:00.000Z"
+    },
+    {
+      "id": "stu-sneha",
+      "exam_id": "exam-bio-101",
+      "name": "Sneha Kumari",
+      "roll_no": "24CS05",
+      "status": "ready",
+      "error": null,
+      "processed_at": "2026-12-19T11:24:00.000Z"
+    },
+    {
+      "id": "stu-kabir",
+      "exam_id": "exam-bio-101",
+      "name": "Kabir Singh",
+      "roll_no": "24CS06",
+      "status": "ready",
+      "error": null,
+      "processed_at": "2026-12-19T11:25:00.000Z"
+    }
+  ],
+  "pages": [
+    { "id": "p-ananya-1", "student_id": "stu-ananya", "page_no": 1, "storage_path": "/demo/ananya-p1.svg", "width": 900, "height": 1200 },
+    { "id": "p-ananya-2", "student_id": "stu-ananya", "page_no": 2, "storage_path": "/demo/ananya-p2.svg", "width": 900, "height": 1200 },
+    { "id": "p-rohan-1", "student_id": "stu-rohan", "page_no": 1, "storage_path": "/demo/rohan-p1.svg", "width": 900, "height": 1200 },
+    { "id": "p-priya-1", "student_id": "stu-priya", "page_no": 1, "storage_path": "/demo/priya-p1.svg", "width": 900, "height": 1200 },
+    { "id": "p-vikram-1", "student_id": "stu-vikram", "page_no": 1, "storage_path": "/demo/vikram-p1.svg", "width": 900, "height": 1200 },
+    { "id": "p-sneha-1", "student_id": "stu-sneha", "page_no": 1, "storage_path": "/demo/generic-p1.svg", "width": 900, "height": 1200 },
+    { "id": "p-kabir-1", "student_id": "stu-kabir", "page_no": 1, "storage_path": "/demo/kabir-p1.svg", "width": 900, "height": 1200 }
+  ],
+  "answers": [
+    {
+      "id": "ans-ananya-1",
+      "student_id": "stu-ananya",
+      "question_id": "q-1",
+      "attempted": true,
+      "transcript": "Photosynthesis is the process by which green plants convert carbon dioxide and water into glucose and oxygen using sunlight absorbed by chlorophyll in the chloroplasts. Equation: 6CO2 + 6H2O -> C6H12O6 + 6O2. Light reaction splits water in thylakoids to make ATP and NADPH; Calvin cycle fixes CO2 into sugar inside the stroma.",
+      "legibility": 0.94,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-1a", "awarded": 1.5, "evidence": "convert carbon dioxide and water into glucose... sunlight absorbed by chlorophyll" },
+          { "rubric_id": "r-1b", "awarded": 1, "evidence": "6CO2 + 6H2O -> C6H12O6 + 6O2" },
+          { "rubric_id": "r-1c", "awarded": 1.5, "evidence": "splits water in thylakoids to make ATP and NADPH" },
+          { "rubric_id": "r-1d", "awarded": 1, "evidence": "Calvin cycle fixes CO2 into sugar inside the stroma" }
+        ],
+        "reasoning": "Complete answer covering reactants, equation, and both stages with exact chloroplast locations.",
+        "confidence": 0.95
+      },
+      "confidence": 0.95,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-ananya-2",
+      "student_id": "stu-ananya",
+      "question_id": "q-2",
+      "attempted": true,
+      "transcript": "Mitosis produces two genetically identical diploid daughter cells for growth and tissue repair through one division. Meiosis involves two divisions (meiosis I and II) and yields four genetically distinct haploid gametes. Crossing over in prophase I creates variation across offspring.",
+      "legibility": 0.92,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-2a", "awarded": 2, "evidence": "two genetically identical diploid daughter cells... one division" },
+          { "rubric_id": "r-2b", "awarded": 2, "evidence": "two divisions... four genetically distinct haploid gametes" },
+          { "rubric_id": "r-2c", "awarded": 1, "evidence": "growth and tissue repair... Crossing over in prophase I" }
+        ],
+        "reasoning": "Clearly distinguishes division counts, ploidy, and biological significance of both processes.",
+        "confidence": 0.94
+      },
+      "confidence": 0.94,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-ananya-3",
+      "student_id": "stu-ananya",
+      "question_id": "q-3",
+      "attempted": true,
+      "transcript": "An enzyme is a biological catalyst made of protein that lowers the activation energy of a chemical reaction without being consumed. Substrates bind at the active site. High temperature or extreme pH denatures the enzyme, breaking its shape so the substrate no longer fits.",
+      "legibility": 0.93,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-3a", "awarded": 1, "evidence": "biological catalyst made of protein" },
+          { "rubric_id": "r-3b", "awarded": 1.5, "evidence": "lowers the activation energy... without being consumed" },
+          { "rubric_id": "r-3c", "awarded": 1, "evidence": "Substrates bind at the active site" },
+          { "rubric_id": "r-3d", "awarded": 1.5, "evidence": "denatures the enzyme, breaking its shape" }
+        ],
+        "reasoning": "All four rubric points are stated clearly with accurate terminology.",
+        "confidence": 0.96
+      },
+      "confidence": 0.96,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-ananya-4",
+      "student_id": "stu-ananya",
+      "question_id": "q-4",
+      "attempted": true,
+      "transcript": "Osmosis is the net movement of water molecules through a semipermeable membrane from high water potential to low water potential. It is a passive process. In a hypertonic solution, an animal cell shrinks (crenation) as water exits.",
+      "legibility": 0.91,
+      "page_refs": [2],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-4a", "awarded": 2, "evidence": "net movement of water molecules through a semipermeable membrane" },
+          { "rubric_id": "r-4b", "awarded": 1, "evidence": "high water potential to low... passive process" },
+          { "rubric_id": "r-4c", "awarded": 2, "evidence": "animal cell shrinks (crenation) as water exits" }
+        ],
+        "reasoning": "Accurate definition and correct outcome in hypertonic conditions.",
+        "confidence": 0.93
+      },
+      "confidence": 0.93,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-ananya-5",
+      "student_id": "stu-ananya",
+      "question_id": "q-5",
+      "attempted": true,
+      "transcript": "In the nitrogen cycle, Rhizobium bacteria convert N2 gas into ammonia (nitrogen fixation). Nitrifying bacteria turn ammonia into nitrites and nitrates absorbed by roots. Denitrifying bacteria return N2 back to the atmosphere.",
+      "legibility": 0.9,
+      "page_refs": [2],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-5a", "awarded": 1.5, "evidence": "Rhizobium bacteria convert N2 gas into ammonia" },
+          { "rubric_id": "r-5b", "awarded": 1.5, "evidence": "ammonia into nitrites and nitrates" },
+          { "rubric_id": "r-5c", "awarded": 0.5, "evidence": "absorbed by roots" },
+          { "rubric_id": "r-5d", "awarded": 1, "evidence": "Denitrifying bacteria return N2 back to the atmosphere" }
+        ],
+        "reasoning": "Solid walkthrough of fixation, nitrification, and denitrification; ammonification is not named.",
+        "confidence": 0.88
+      },
+      "confidence": 0.88,
+      "marks_ai": 4.5,
+      "marks_final": 4.5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-rohan-1",
+      "student_id": "stu-rohan",
+      "question_id": "q-1",
+      "attempted": true,
+      "transcript": "Green plants prepare their own food using sunlight, chlorophyll, CO2 and water. The balanced formula is 6CO2 + 6H2O -> C6H12O6 + 6O2. Light phase happens in thylakoids and dark phase in stroma.",
+      "legibility": 0.88,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-1a", "awarded": 1.5, "evidence": "sunlight, chlorophyll, CO2 and water" },
+          { "rubric_id": "r-1b", "awarded": 1, "evidence": "6CO2 + 6H2O -> C6H12O6 + 6O2" },
+          { "rubric_id": "r-1c", "awarded": 0.5, "evidence": "Light phase happens in thylakoids" },
+          { "rubric_id": "r-1d", "awarded": 0.5, "evidence": "dark phase in stroma" }
+        ],
+        "reasoning": "Core definition and equation are right, but omits products (ATP, NADPH, O2) and CO2 fixation.",
+        "confidence": 0.87
+      },
+      "confidence": 0.87,
+      "marks_ai": 3.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-rohan-2",
+      "student_id": "stu-rohan",
+      "question_id": "q-2",
+      "attempted": true,
+      "transcript": "Mitosis divides a somatic cell once into two identical diploid cells for repair. Meiosis runs two rounds to give four unique haploid gametes for reproduction.",
+      "legibility": 0.86,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-2a", "awarded": 2, "evidence": "once into two identical diploid cells" },
+          { "rubric_id": "r-2b", "awarded": 2, "evidence": "two rounds to give four unique haploid gametes" },
+          { "rubric_id": "r-2c", "awarded": 0.5, "evidence": "for repair... for reproduction" }
+        ],
+        "reasoning": "Accurate comparison; crossing over is not mentioned for variation.",
+        "confidence": 0.89
+      },
+      "confidence": 0.89,
+      "marks_ai": 4.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-rohan-3",
+      "student_id": "stu-rohan",
+      "question_id": "q-3",
+      "attempted": true,
+      "transcript": "Enzymes are biological catalysts composed of proteins that accelerate cellular reactions by dropping the activation energy barrier. Substrates lock into the specific active site, and extreme heat or pH unfolds the protein permanently causing denaturation so the substrate cannot attach.",
+      "legibility": 0.87,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-3a", "awarded": 1, "evidence": "biological catalysts composed of proteins" },
+          { "rubric_id": "r-3b", "awarded": 1, "evidence": "dropping the activation energy barrier" },
+          { "rubric_id": "r-3c", "awarded": 1, "evidence": "Substrates lock into the specific active site" },
+          { "rubric_id": "r-3d", "awarded": 1.5, "evidence": "extreme heat or pH unfolds the protein... denaturation" }
+        ],
+        "reasoning": "Strong explanation; omits stating that the enzyme is not consumed in the reaction.",
+        "confidence": 0.88
+      },
+      "confidence": 0.88,
+      "marks_ai": 4.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-rohan-4",
+      "student_id": "stu-rohan",
+      "question_id": "q-4",
+      "attempted": true,
+      "transcript": "Osmosis moves water molecules across a semipermeable membrane from dilute to concentrated solution without using ATP. In hypertonic medium water leaves the cell and it shrinks.",
+      "legibility": 0.85,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-4a", "awarded": 2, "evidence": "moves water molecules across a semipermeable membrane" },
+          { "rubric_id": "r-4b", "awarded": 1, "evidence": "dilute to concentrated solution without using ATP" },
+          { "rubric_id": "r-4c", "awarded": 2, "evidence": "water leaves the cell and it shrinks" }
+        ],
+        "reasoning": "Clear and accurate; accepted 'dilute to concentrated' as equivalent to water potential gradient.",
+        "confidence": 0.9
+      },
+      "confidence": 0.9,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-rohan-5",
+      "student_id": "stu-rohan",
+      "question_id": "q-5",
+      "attempted": true,
+      "transcript": "Soil bacteria turn atmospheric nitrogen into nitrates for plant roots. Later other bacteria release nitrogen gas back into the air.",
+      "legibility": 0.84,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-5a", "awarded": 0.5, "evidence": "turn atmospheric nitrogen into nitrates" },
+          { "rubric_id": "r-5b", "awarded": 0, "evidence": "" },
+          { "rubric_id": "r-5c", "awarded": 0.5, "evidence": "for plant roots" },
+          { "rubric_id": "r-5d", "awarded": 1, "evidence": "release nitrogen gas back into the air" }
+        ],
+        "reasoning": "Captures the overall loop briefly but skips ammonia, nitrites, and naming fixation/nitrification stages.",
+        "confidence": 0.82
+      },
+      "confidence": 0.82,
+      "marks_ai": 2,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-priya-1",
+      "student_id": "stu-priya",
+      "question_id": "q-1",
+      "attempted": true,
+      "transcript": "Photosynthesis is how autotrophs turn CO2 and H2O into glucose and oxygen using sunlight trapped by chlorophyll. Equation: 6CO2 + 6H2O -> C6H12O6 + 6O2. Light reaction makes ATP and NADPH; Calvin cycle forms sugar.",
+      "legibility": 0.91,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-1a", "awarded": 1.5, "evidence": "turn CO2 and H2O into glucose... sunlight trapped by chlorophyll" },
+          { "rubric_id": "r-1b", "awarded": 1, "evidence": "6CO2 + 6H2O -> C6H12O6 + 6O2" },
+          { "rubric_id": "r-1c", "awarded": 1, "evidence": "Light reaction makes ATP and NADPH" },
+          { "rubric_id": "r-1d", "awarded": 0.5, "evidence": "Calvin cycle forms sugar" }
+        ],
+        "reasoning": "Strong summary and balanced equation; chloroplast sites (thylakoid and stroma) are missing.",
+        "confidence": 0.91
+      },
+      "confidence": 0.91,
+      "marks_ai": 4,
+      "marks_final": 4,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-priya-2",
+      "student_id": "stu-priya",
+      "question_id": "q-2",
+      "attempted": true,
+      "transcript": "Mitosis yields 2 diploid identical cells. Meiosis yields 4 haploid unique cells across two divisions. Mitosis helps repair damaged tissue while meiosis helps reproduction.",
+      "legibility": 0.89,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-2a", "awarded": 1.5, "evidence": "Mitosis yields 2 diploid identical cells" },
+          { "rubric_id": "r-2b", "awarded": 2, "evidence": "4 haploid unique cells across two divisions" },
+          { "rubric_id": "r-2c", "awarded": 0.5, "evidence": "helps repair damaged tissue while meiosis helps reproduction" }
+        ],
+        "reasoning": "Correct ploidy and counts; omits specifying mitosis is one division and crossing over.",
+        "confidence": 0.88
+      },
+      "confidence": 0.88,
+      "marks_ai": 4,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-priya-3",
+      "student_id": "stu-priya",
+      "question_id": "q-3",
+      "attempted": true,
+      "transcript": "Enzymes act as biological catalysts built from amino acid chains. They reduce activation energy needed for reactions to happen faster. The substrate fits in the active site like a lock and key. Too much heat denatures them.",
+      "legibility": 0.9,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-3a", "awarded": 1, "evidence": "biological catalysts built from amino acid chains" },
+          { "rubric_id": "r-3b", "awarded": 1, "evidence": "reduce activation energy needed for reactions" },
+          { "rubric_id": "r-3c", "awarded": 1, "evidence": "substrate fits in the active site like a lock and key" },
+          { "rubric_id": "r-3d", "awarded": 1, "evidence": "Too much heat denatures them" }
+        ],
+        "reasoning": "Clear lock-and-key explanation; misses mentioning extreme pH and that enzymes are unchanged.",
+        "confidence": 0.89
+      },
+      "confidence": 0.89,
+      "marks_ai": 4,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-priya-4",
+      "student_id": "stu-priya",
+      "question_id": "q-4",
+      "attempted": true,
+      "transcript": "Osmosis is movement of water across a semipermeable membrane from high to low water concentration. It needs no energy. An animal cell placed in salty hypertonic water loses water and shrinks.",
+      "legibility": 0.91,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-4a", "awarded": 2, "evidence": "movement of water across a semipermeable membrane" },
+          { "rubric_id": "r-4b", "awarded": 1, "evidence": "high to low water concentration. It needs no energy" },
+          { "rubric_id": "r-4c", "awarded": 2, "evidence": "loses water and shrinks" }
+        ],
+        "reasoning": "Accurate definition and hypertonic outcome.",
+        "confidence": 0.92
+      },
+      "confidence": 0.92,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-priya-5",
+      "student_id": "stu-priya",
+      "question_id": "q-5",
+      "attempted": true,
+      "transcript": "Bacteria convert nitrogen gas in air into usable ammonia and nitrates, while denitrifying bacteria send N2 back.",
+      "legibility": 0.88,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-5a", "awarded": 1, "evidence": "convert nitrogen gas in air into usable ammonia" },
+          { "rubric_id": "r-5b", "awarded": 0.5, "evidence": "and nitrates" },
+          { "rubric_id": "r-5c", "awarded": 0, "evidence": "" },
+          { "rubric_id": "r-5d", "awarded": 1, "evidence": "denitrifying bacteria send N2 back" }
+        ],
+        "reasoning": "Names fixation and denitrification briefly but leaves out nitrites, assimilation, and ammonification.",
+        "confidence": 0.84
+      },
+      "confidence": 0.84,
+      "marks_ai": 2.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-vikram-1",
+      "student_id": "stu-vikram",
+      "question_id": "q-1",
+      "attempted": true,
+      "transcript": "Photosynthesis makes food in leaf using sun and green [illegible] CO2 + H2O -> sugar [illegible] light rxn in [illegible] produces [illegible]",
+      "legibility": 0.42,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-1a", "awarded": 1, "evidence": "makes food in leaf using sun and green" },
+          { "rubric_id": "r-1b", "awarded": 0.5, "evidence": "CO2 + H2O -> sugar" },
+          { "rubric_id": "r-1c", "awarded": 0, "evidence": "" },
+          { "rubric_id": "r-1d", "awarded": 0, "evidence": "" }
+        ],
+        "reasoning": "Several key terms in the second and third lines are unreadable. Check the scan before finalizing.",
+        "confidence": 0.44
+      },
+      "confidence": 0.44,
+      "marks_ai": 1.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": ["hard_to_read", "low_confidence"],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-vikram-2",
+      "student_id": "stu-vikram",
+      "question_id": "q-2",
+      "attempted": true,
+      "transcript": "Mitosis gives 2 cells. Meiosis gives 4 cells with half [illegible] crossing over happens",
+      "legibility": 0.56,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-2a", "awarded": 1, "evidence": "Mitosis gives 2 cells" },
+          { "rubric_id": "r-2b", "awarded": 1, "evidence": "Meiosis gives 4 cells with half" },
+          { "rubric_id": "r-2c", "awarded": 0.5, "evidence": "crossing over happens" }
+        ],
+        "reasoning": "Partial comparison is visible, though the word after 'half' is smudged and ploidy labels are omitted.",
+        "confidence": 0.61
+      },
+      "confidence": 0.61,
+      "marks_ai": 2.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": ["hard_to_read", "low_confidence"],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-vikram-3",
+      "student_id": "stu-vikram",
+      "question_id": "q-3",
+      "attempted": true,
+      "transcript": "Enzymes speed up reactions. Made of proteins. Too hot spoils them [illegible]",
+      "legibility": 0.58,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-3a", "awarded": 1, "evidence": "speed up reactions. Made of proteins" },
+          { "rubric_id": "r-3b", "awarded": 0, "evidence": "" },
+          { "rubric_id": "r-3c", "awarded": 0, "evidence": "" },
+          { "rubric_id": "r-3d", "awarded": 0.5, "evidence": "Too hot spoils them" }
+        ],
+        "reasoning": "Identifies protein catalyst and heat sensitivity, but misses activation energy and active site binding.",
+        "confidence": 0.68
+      },
+      "confidence": 0.68,
+      "marks_ai": 1.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": ["hard_to_read"],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-vikram-4",
+      "student_id": "stu-vikram",
+      "question_id": "q-4",
+      "attempted": false,
+      "transcript": "",
+      "legibility": 1,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": null,
+      "confidence": 1,
+      "marks_ai": 0,
+      "marks_final": null,
+      "overridden": false,
+      "flags": ["not_found"],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-vikram-5",
+      "student_id": "stu-vikram",
+      "question_id": "q-5",
+      "attempted": true,
+      "transcript": "Bacteria fix nitrogen in soil roots. Plants use nitrates then returns to air.",
+      "legibility": 0.67,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-5a", "awarded": 0.5, "evidence": "Bacteria fix nitrogen in soil roots" },
+          { "rubric_id": "r-5b", "awarded": 0, "evidence": "" },
+          { "rubric_id": "r-5c", "awarded": 0.5, "evidence": "Plants use nitrates" },
+          { "rubric_id": "r-5d", "awarded": 0.5, "evidence": "returns to air" }
+        ],
+        "reasoning": "Gives the gist of the nitrogen cycle without naming nitrification, ammonia, nitrites, or denitrification.",
+        "confidence": 0.72
+      },
+      "confidence": 0.72,
+      "marks_ai": 1.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-sneha-1",
+      "student_id": "stu-sneha",
+      "question_id": "q-1",
+      "attempted": true,
+      "transcript": "Photosynthesis occurs in chloroplasts where light energy drives synthesis of glucose from carbon dioxide and water. 6CO2 + 6H2O -> C6H12O6 + 6O2. Light reaction needs sunlight in thylakoids.",
+      "legibility": 0.85,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-1a", "awarded": 1, "evidence": "chloroplasts where light energy drives synthesis of glucose from carbon dioxide" },
+          { "rubric_id": "r-1b", "awarded": 1, "evidence": "6CO2 + 6H2O -> C6H12O6 + 6O2" },
+          { "rubric_id": "r-1c", "awarded": 0.5, "evidence": "Light reaction needs sunlight in thylakoids" },
+          { "rubric_id": "r-1d", "awarded": 0, "evidence": "" }
+        ],
+        "reasoning": "Good overview and equation, though Calvin cycle and light reaction products are missing.",
+        "confidence": 0.84
+      },
+      "confidence": 0.84,
+      "marks_ai": 2.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-sneha-2",
+      "student_id": "stu-sneha",
+      "question_id": "q-2",
+      "attempted": true,
+      "transcript": "Mitosis creates identical cells for repair while meiosis forms four gametes with half the chromosome number.",
+      "legibility": 0.82,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-2a", "awarded": 1, "evidence": "Mitosis creates identical cells for repair" },
+          { "rubric_id": "r-2b", "awarded": 1.5, "evidence": "four gametes with half the chromosome number" },
+          { "rubric_id": "r-2c", "awarded": 0.5, "evidence": "for repair" }
+        ],
+        "reasoning": "Short answer leaves division counts implicit; verify whether partial credit fits your standard.",
+        "confidence": 0.58
+      },
+      "confidence": 0.58,
+      "marks_ai": 3,
+      "marks_final": null,
+      "overridden": false,
+      "flags": ["low_confidence"],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-sneha-3",
+      "student_id": "stu-sneha",
+      "question_id": "q-3",
+      "attempted": true,
+      "transcript": "Enzymes are proteins that make reactions go faster by lowering activation energy. Each enzyme matches its substrate at the active site. High heat breaks the shape.",
+      "legibility": 0.86,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-3a", "awarded": 1, "evidence": "proteins that make reactions go faster" },
+          { "rubric_id": "r-3b", "awarded": 1, "evidence": "lowering activation energy" },
+          { "rubric_id": "r-3c", "awarded": 1, "evidence": "matches its substrate at the active site" },
+          { "rubric_id": "r-3d", "awarded": 1, "evidence": "High heat breaks the shape" }
+        ],
+        "reasoning": "Solid understanding of mechanism; misses pH denaturation and enzyme reusability.",
+        "confidence": 0.85
+      },
+      "confidence": 0.85,
+      "marks_ai": 4,
+      "marks_final": 4,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-sneha-4",
+      "student_id": "stu-sneha",
+      "question_id": "q-4",
+      "attempted": true,
+      "transcript": "Osmosis moves solvent molecules across a semipermeable membrane down the water potential gradient passively. In hypertonic solution the cell shrinks.",
+      "legibility": 0.84,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-4a", "awarded": 1.5, "evidence": "moves solvent molecules across a semipermeable membrane" },
+          { "rubric_id": "r-4b", "awarded": 1, "evidence": "down the water potential gradient passively" },
+          { "rubric_id": "r-4c", "awarded": 1.5, "evidence": "In hypertonic solution the cell shrinks" }
+        ],
+        "reasoning": "Well stated; uses 'solvent' instead of naming water specifically and does not mention water leaving.",
+        "confidence": 0.83
+      },
+      "confidence": 0.83,
+      "marks_ai": 4,
+      "marks_final": 4,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-sneha-5",
+      "student_id": "stu-sneha",
+      "question_id": "q-5",
+      "attempted": true,
+      "transcript": "Nitrogen-fixing bacteria convert atmospheric N2 gas into ammonia, followed by nitrification to nitrates for plants.",
+      "legibility": 0.85,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-5a", "awarded": 1.5, "evidence": "convert atmospheric N2 gas into ammonia" },
+          { "rubric_id": "r-5b", "awarded": 1, "evidence": "nitrification to nitrates" },
+          { "rubric_id": "r-5c", "awarded": 0.5, "evidence": "for plants" },
+          { "rubric_id": "r-5d", "awarded": 0, "evidence": "" }
+        ],
+        "reasoning": "Covers fixation and nitrification, though denitrification back to N2 is left out.",
+        "confidence": 0.86
+      },
+      "confidence": 0.86,
+      "marks_ai": 3,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-kabir-1",
+      "student_id": "stu-kabir",
+      "question_id": "q-1",
+      "attempted": true,
+      "transcript": "Photosynthesis uses sunlight and chlorophyll in leaf cells to make glucose and oxygen from carbon dioxide and water. Equation: 6CO2 + 6H2O -> C6H12O6 + 6O2. Light stage splits water in thylakoids.",
+      "legibility": 0.88,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-1a", "awarded": 1.5, "evidence": "sunlight and chlorophyll... glucose and oxygen from carbon dioxide and water" },
+          { "rubric_id": "r-1b", "awarded": 1, "evidence": "6CO2 + 6H2O -> C6H12O6 + 6O2" },
+          { "rubric_id": "r-1c", "awarded": 1, "evidence": "Light stage splits water in thylakoids" },
+          { "rubric_id": "r-1d", "awarded": 0, "evidence": "" }
+        ],
+        "reasoning": "Strong start and balanced equation; Calvin cycle description is missing.",
+        "confidence": 0.89
+      },
+      "confidence": 0.89,
+      "marks_ai": 3.5,
+      "marks_final": 3.5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-kabir-2",
+      "student_id": "stu-kabir",
+      "question_id": "q-2",
+      "attempted": true,
+      "transcript": "Mitosis makes two identical diploid cells in one division for growth. Meiosis has two divisions producing four haploid gametes with genetic variation from crossing over.",
+      "legibility": 0.87,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-2a", "awarded": 2, "evidence": "two identical diploid cells in one division" },
+          { "rubric_id": "r-2b", "awarded": 2, "evidence": "two divisions producing four haploid gametes" },
+          { "rubric_id": "r-2c", "awarded": 1, "evidence": "for growth... genetic variation from crossing over" }
+        ],
+        "reasoning": "Complete comparison meeting all rubric requirements.",
+        "confidence": 0.92
+      },
+      "confidence": 0.92,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-kabir-3",
+      "student_id": "stu-kabir",
+      "question_id": "q-3",
+      "attempted": true,
+      "transcript": "Enzymes are biological catalysts composed of proteins that accelerate cellular reactions by dropping the activation energy barrier. Substrates lock into the specific active site, and extreme heat or pH unfolds the protein permanently causing denaturation so the substrate cannot attach.",
+      "legibility": 0.89,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-3a", "awarded": 1, "evidence": "biological catalysts composed of proteins" },
+          { "rubric_id": "r-3b", "awarded": 1, "evidence": "dropping the activation energy barrier" },
+          { "rubric_id": "r-3c", "awarded": 1, "evidence": "Substrates lock into the specific active site" },
+          { "rubric_id": "r-3d", "awarded": 1.5, "evidence": "extreme heat or pH unfolds the protein... denaturation" }
+        ],
+        "reasoning": "Clear explanation; omits noting that the enzyme is not consumed.",
+        "confidence": 0.88
+      },
+      "confidence": 0.88,
+      "marks_ai": 4.5,
+      "marks_final": null,
+      "overridden": false,
+      "flags": [],
+      "review_status": "pending",
+      "embedding": null
+    },
+    {
+      "id": "ans-kabir-4",
+      "student_id": "stu-kabir",
+      "question_id": "q-4",
+      "attempted": true,
+      "transcript": "Osmosis is passive diffusion of water through a semipermeable membrane from high water potential to low. In a hypertonic bath, an animal cell loses water and crenates.",
+      "legibility": 0.9,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-4a", "awarded": 2, "evidence": "diffusion of water through a semipermeable membrane" },
+          { "rubric_id": "r-4b", "awarded": 1, "evidence": "passive... from high water potential to low" },
+          { "rubric_id": "r-4c", "awarded": 2, "evidence": "loses water and crenates" }
+        ],
+        "reasoning": "Concise and accurate answer covering all rubric points.",
+        "confidence": 0.91
+      },
+      "confidence": 0.91,
+      "marks_ai": 5,
+      "marks_final": 5,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    },
+    {
+      "id": "ans-kabir-5",
+      "student_id": "stu-kabir",
+      "question_id": "q-5",
+      "attempted": true,
+      "transcript": "Rhizobium fixes nitrogen gas to ammonia. Nitrifying bacteria produce nitrates for plant roots. Denitrifying bacteria convert nitrates back into atmospheric nitrogen.",
+      "legibility": 0.88,
+      "page_refs": [1],
+      "transcript_edited": false,
+      "grade": {
+        "rubric_scores": [
+          { "rubric_id": "r-5a", "awarded": 1.5, "evidence": "Rhizobium fixes nitrogen gas to ammonia" },
+          { "rubric_id": "r-5b", "awarded": 1, "evidence": "Nitrifying bacteria produce nitrates" },
+          { "rubric_id": "r-5c", "awarded": 0.5, "evidence": "for plant roots" },
+          { "rubric_id": "r-5d", "awarded": 1, "evidence": "Denitrifying bacteria convert nitrates back into atmospheric nitrogen" }
+        ],
+        "reasoning": "Covers the main cycle accurately; misses the intermediate nitrite step.",
+        "confidence": 0.87
+      },
+      "confidence": 0.87,
+      "marks_ai": 4,
+      "marks_final": 4,
+      "overridden": false,
+      "flags": [],
+      "review_status": "approved",
+      "embedding": null
+    }
+  ],
+  "reports": [
+    {
+      "student_id": "stu-ananya",
+      "marks_hash": "seed-ananya-24.5",
+      "generated_at": "2026-12-19T12:00:00.000Z",
+      "content": {
+        "strengths": [
+          "Consistent precision across Photosynthesis, Cell Division, Enzymes, and Osmosis, earning full marks on four of five questions.",
+          "Names exact structures such as thylakoids, stroma, and prophase I crossing over to back up every explanation."
+        ],
+        "gaps": [
+          {
+            "topic": "Nitrogen Cycle",
+            "issue": "Omitted ammonification (decomposition of organic nitrogen back into ammonia) when describing root uptake.",
+            "next_step": "Draw a 4-stage loop diagram labeling fixation, nitrification, ammonification, and denitrification."
+          }
+        ],
+        "per_question": [
+          { "number": 1, "feedback": "Excellent work — your equation and chloroplast sites for both reactions were spot on." },
+          { "number": 2, "feedback": "Clear, complete comparison of mitosis and meiosis including crossing over." },
+          { "number": 3, "feedback": "Well structured answer covering catalysis, active site binding, and denaturation." },
+          { "number": 4, "feedback": "Strong definition of osmosis and exact description of crenation." },
+          { "number": 5, "feedback": "Very good cycle summary; add ammonification next time to account for decomposing organic matter." }
+        ]
+      }
+    }
+  ]
+}

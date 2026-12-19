@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#fbf9f3"/>
+  <line x1="112" y1="0" x2="112" y2="1200" stroke="#d88f8a" stroke-width="1.5"/>
+  <line x1="118" y1="0" x2="118" y2="1200" stroke="#e4b0ac" stroke-width="1"/>
+  <g stroke="#d5dce6" stroke-width="1">
+    <line x1="0" y1="110" x2="900" y2="110"/>
+    <line x1="0" y1="158" x2="900" y2="158"/>
+    <line x1="0" y1="206" x2="900" y2="206"/>
+    <line x1="0" y1="254" x2="900" y2="254"/>
+    <line x1="0" y1="302" x2="900" y2="302"/>
+    <line x1="0" y1="350" x2="900" y2="350"/>
+    <line x1="0" y1="398" x2="900" y2="398"/>
+    <line x1="0" y1="446" x2="900" y2="446"/>
+    <line x1="0" y1="494" x2="900" y2="494"/>
+    <line x1="0" y1="542" x2="900" y2="542"/>
+    <line x1="0" y1="590" x2="900" y2="590"/>
+    <line x1="0" y1="638" x2="900" y2="638"/>
+    <line x1="0" y1="686" x2="900" y2="686"/>
+    <line x1="0" y1="734" x2="900" y2="734"/>
+  </g>
+  <text x="136" y="72" font-family="Georgia, serif" font-size="22" fill="#2c3556">Name: Ananya Sharma</text>
+  <text x="770" y="102" font-family="Georgia, serif" font-size="16" fill="#6b675e">Page 2</text>
+  <text x="46" y="152" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q4.</text>
+  <text x="136" y="150" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">Osmosis is the net movement of water molecules through a</text>
+  <text x="136" y="198" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">semipermeable membrane from high water potential to low</text>
+  <text x="136" y="246" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">water potential. It is a passive process. In a hypertonic</text>
+  <text x="136" y="294" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">solution, an animal cell shrinks (crenation) as water exits.</text>
+  <text x="46" y="440" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q5.</text>
+  <text x="136" y="438" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">In the nitrogen cycle, Rhizobium bacteria convert N2 gas</text>
+  <text x="136" y="486" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">into ammonia (nitrogen fixation). Nitrifying bacteria turn</text>
+  <text x="136" y="534" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">ammonia into nitrites and nitrates absorbed by roots.</text>
+  <text x="136" y="582" font-family="Georgia, serif" font-size="23" font-style="italic" fill="#1e2a5a">Denitrifying bacteria return N2 back to the atmosphere.</text>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#f5f1e6"/>
+  <!-- Slightly uneven scan shadow -->
+  <rect width="900" height="40" fill="#e6dfd0" opacity="0.5"/>
+  <line x1="112" y1="0" x2="112" y2="1200" stroke="#d48c87" stroke-width="1.5"/>
+  <g stroke="#d3d8de" stroke-width="1">
+    <line x1="0" y1="110" x2="900" y2="110"/>
+    <line x1="0" y1="158" x2="900" y2="158"/>
+    <line x1="0" y1="206" x2="900" y2="206"/>
+    <line x1="0" y1="254" x2="900" y2="254"/>
+    <line x1="0" y1="302" x2="900" y2="302"/>
+    <line x1="0" y1="350" x2="900" y2="350"/>
+    <line x1="0" y1="398" x2="900" y2="398"/>
+    <line x1="0" y1="446" x2="900" y2="446"/>
+    <line x1="0" y1="494" x2="900" y2="494"/>
+    <line x1="0" y1="542" x2="900" y2="542"/>
+    <line x1="0" y1="590" x2="900" y2="590"/>
+    <line x1="0" y1="638" x2="900" y2="638"/>
+    <line x1="0" y1="686" x2="900" y2="686"/>
+    <line x1="0" y1="734" x2="900" y2="734"/>
+    <line x1="0" y1="782" x2="900" y2="782"/>
+    <line x1="0" y1="830" x2="900" y2="830"/>
+  </g>
+  <text x="136" y="72" font-family="Georgia, serif" font-size="22" fill="#2c3140">Name: Vikram Patel  (Roll: 24CS04)</text>
+  <g transform="rotate(-1.8 450 500)">
+    <text x="46" y="152" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.72">Q1. Photosynthesis makes food in leaf using sun</text>
+    <text x="136" y="200" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.58">and green [smudged...] CO2 + H2O -> sugar...</text>
+    <text x="136" y="248" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.48">light rxn in [blurry] produces [illegible]</text>
+    <line x1="250" y1="242" x2="365" y2="238" stroke="#3a3d4a" stroke-width="2" opacity="0.5"/>
+    <text x="46" y="346" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.7">Q2. Mitosis gives 2 cells. Meiosis gives 4 cells</text>
+    <text x="136" y="394" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.55">with half chr... crossing over happens</text>
+    <text x="46" y="492" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.74">Q3. Enzymes speed up reactions. Made of</text>
+    <text x="136" y="540" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.6">proteins. Too hot spoils them [smudge]</text>
+    <text x="46" y="638" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.7">Q4. (Left blank)</text>
+    <text x="46" y="734" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.65">Q5. Bacteria fix nitrogen in soil roots. Plants</text>
+    <text x="136" y="782" font-family="Georgia, serif" font-size="21" font-style="italic" fill="#3a3d4a" opacity="0.5">use nitrates then returns to air.</text>
+  </g>
+</svg>

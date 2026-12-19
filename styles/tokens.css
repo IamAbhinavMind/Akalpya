@@ -1,0 +1,89 @@
+/* Parakh design tokens (PRD §7.7)
+ * Concept: paper, ink, a teacher's red pen.
+ */
+
+:root {
+  --color-paper: #f6f3ec;
+  --color-surface: #fbfaf6;
+  --color-well: #ece7da;
+  --color-ink: #1b1a17;
+  --color-ink-muted: #6b675e;
+  --color-hairline: #ddd8cb;
+  --color-red-pen: #b3261e;
+  --color-approved: #2f6b3f;
+  --color-warn: color-mix(in srgb, #b3261e 8%, #f6f3ec);
+  --color-approved-tint: color-mix(in srgb, #2f6b3f 9%, #f6f3ec);
+  --color-illegible: color-mix(in srgb, #b3261e 14%, #f6f3ec);
+}
+
+html,
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-instrument-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visible accessible keyboard focus ring */
+:focus-visible {
+  outline: 2px solid var(--color-red-pen);
+  outline-offset: 2px;
+}
+
+/* Subtle paper rule background for scan well */
+.scan-well-surface {
+  background-color: var(--color-well);
+  border: 1px solid var(--color-hairline);
+}
+
+/* Motion respect */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Printable A4 report stylesheet (PRD §7.4) */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1b1a17 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  tr,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

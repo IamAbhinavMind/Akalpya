@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#fbf9f3"/>
+  <line x1="112" y1="0" x2="112" y2="1200" stroke="#d88f8a" stroke-width="1.5"/>
+  <line x1="118" y1="0" x2="118" y2="1200" stroke="#e4b0ac" stroke-width="1"/>
+  <g stroke="#d5dce6" stroke-width="1">
+    <line x1="0" y1="110" x2="900" y2="110"/>
+    <line x1="0" y1="158" x2="900" y2="158"/>
+    <line x1="0" y1="206" x2="900" y2="206"/>
+    <line x1="0" y1="254" x2="900" y2="254"/>
+    <line x1="0" y1="302" x2="900" y2="302"/>
+    <line x1="0" y1="350" x2="900" y2="350"/>
+    <line x1="0" y1="398" x2="900" y2="398"/>
+    <line x1="0" y1="446" x2="900" y2="446"/>
+    <line x1="0" y1="494" x2="900" y2="494"/>
+    <line x1="0" y1="542" x2="900" y2="542"/>
+    <line x1="0" y1="590" x2="900" y2="590"/>
+    <line x1="0" y1="638" x2="900" y2="638"/>
+    <line x1="0" y1="686" x2="900" y2="686"/>
+    <line x1="0" y1="734" x2="900" y2="734"/>
+  </g>
+  <text x="136" y="72" font-family="Georgia, serif" font-size="22" fill="#253054">Answer Sheet — Cell Biology Mid-Sem</text>
+  <text x="770" y="102" font-family="Georgia, serif" font-size="16" fill="#6b675e">Page 1</text>
+  <text x="46" y="152" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q1.</text>
+  <text x="136" y="150" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Photosynthesis occurs in chloroplasts where light energy</text>
+  <text x="136" y="198" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">drives synthesis of glucose from carbon dioxide and water.</text>
+  <text x="46" y="294" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q2.</text>
+  <text x="136" y="292" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Mitosis creates identical cells for repair while meiosis</text>
+  <text x="136" y="340" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">forms four gametes with half the chromosome number.</text>
+  <text x="46" y="436" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q3.</text>
+  <text x="136" y="434" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Osmosis moves solvent molecules across a semipermeable</text>
+  <text x="136" y="482" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">membrane down the water potential gradient passively.</text>
+  <text x="46" y="578" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q4.</text>
+  <text x="136" y="576" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Nitrogen-fixing bacteria convert atmospheric N2 gas into</text>
+  <text x="136" y="624" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">ammonia, followed by nitrification to nitrates for plants.</text>
+</svg>

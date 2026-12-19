@@ -1,6 +1,14 @@
 .env
 .env.local
+.env.*.local
 node_modules/
+.next/
+out/
 __pycache__/
 .venv/
 uploads/
+scans/
+.data/
+*.tsbuildinfo
+next-env.d.ts
+coverage/

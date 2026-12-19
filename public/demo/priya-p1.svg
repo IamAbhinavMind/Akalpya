@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#fbf9f3"/>
+  <line x1="112" y1="0" x2="112" y2="1200" stroke="#d88f8a" stroke-width="1.5"/>
+  <g stroke="#d5dce6" stroke-width="1">
+    <line x1="0" y1="110" x2="900" y2="110"/>
+    <line x1="0" y1="158" x2="900" y2="158"/>
+    <line x1="0" y1="206" x2="900" y2="206"/>
+    <line x1="0" y1="254" x2="900" y2="254"/>
+    <line x1="0" y1="302" x2="900" y2="302"/>
+    <line x1="0" y1="350" x2="900" y2="350"/>
+    <line x1="0" y1="398" x2="900" y2="398"/>
+    <line x1="0" y1="446" x2="900" y2="446"/>
+    <line x1="0" y1="494" x2="900" y2="494"/>
+    <line x1="0" y1="542" x2="900" y2="542"/>
+    <line x1="0" y1="590" x2="900" y2="590"/>
+    <line x1="0" y1="638" x2="900" y2="638"/>
+  </g>
+  <text x="136" y="72" font-family="Georgia, serif" font-size="22" fill="#253054">Name: Priya Verma  ·  Roll No: 24CS03</text>
+  <text x="46" y="152" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q1.</text>
+  <text x="136" y="150" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Photosynthesis is how autotrophs turn CO2 and H2O into</text>
+  <text x="136" y="198" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">glucose and oxygen using sunlight trapped by chlorophyll.</text>
+  <text x="46" y="294" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q2.</text>
+  <text x="136" y="292" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Mitosis yields 2 diploid identical cells. Meiosis yields</text>
+  <text x="136" y="340" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">4 haploid unique cells across two divisions.</text>
+  <text x="46" y="436" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Q5.</text>
+  <text x="136" y="434" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">Bacteria convert nitrogen gas in air into usable ammonia</text>
+  <text x="136" y="482" font-family="Georgia, serif" font-size="22" font-style="italic" fill="#1e2a5a">and nitrates, while denitrifying bacteria send N2 back.</text>
+</svg>
