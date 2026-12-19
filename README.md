@@ -46,6 +46,7 @@ To run against Supabase + Gemini:
 
 ## Key Features & USP
 
+- **Interactive Landing Page (`/`):** Public editorial preview with clickable **Rubric Ripple**, **Messy script flag**, and **Fair similarity** sandboxes, an interactive 4-step workflow explainer, weak-topic bars, and direct CTAs to Faculty Sign-In (`/login`) and the demo workspace (`/exams`).
 - **University Faculty Sign-In (Supabase Auth):** Email/password registration and sign-in (with role, department, and institution stored in `faculty_profiles` + RLS policies), Google OAuth SSO hook, and instant Demo Professor sign-in on `/login` in `DEMO_MODE=1`.
 - **USP — Rubric Ripple (Live Calibration & Bulk Re-Sync):** Inspired by Gradescope's answer grouping, when a professor adjusts a rubric criterion on one handwritten script, **Rubric Ripple** previews every peer script on that question ranked by similarity, shows exact before → after mark deltas, applies the calibrated rule in bulk (recalculating marks deterministically in code), logs an auditable calibration rule, and tracks a live **Consistency Score** across the class.
 
