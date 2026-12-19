@@ -24,13 +24,16 @@ import {
   MarginMark,
 } from "@/components/ui/primitives";
 import {
+  isPdfFile,
   normalizeFiles,
+  openPdfStream,
   rotatePage90,
   type NormalizedPage,
 } from "@/lib/client/normalize";
 import type { InstantAnalyzeResponse } from "@/lib/contracts";
 
-const MAX_DEMO_PAGES = 8;
+const MAX_DEMO_PAGES = 1000;
+const ANALYZE_BATCH_SIZE = 2; // Keeps every HTTP request well under Vercel's 4.5 MB body limit
 
 async function blobToCompressedBase64(blob: Blob): Promise<{
   mimeType: string;
@@ -137,13 +140,25 @@ export default function LiveDemoPage() {
   const [subject, setSubject] = React.useState("");
   const [maxMarks, setMaxMarks] = React.useState<string>("5");
   const [questionHint, setQuestionHint] = React.useState("");
+  const [usePreprocessing, setUsePreprocessing] = React.useState(true);
 
   const [analyzing, setAnalyzing] = React.useState(false);
   const [stageIdx, setStageIdx] = React.useState(0);
+  const [batchProgress, setBatchProgress] = React.useState<{
+    donePages: number;
+    totalPages: number;
+    batchNo: number;
+    totalBatches: number;
+  } | null>(null);
+  const cancelRef = React.useRef(false);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<InstantAnalyzeResponse | null>(null);
   const [activePreviewPage, setActivePreviewPage] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
+  const [pendingLargePdf, setPendingLargePdf] = React.useState<{
+    file: File;
+    numPages: number;
+  } | null>(null);
 
   // Live split-pass edit/re-grade + inline Rubric Ripple calibration state
   const [editingQ, setEditingQ] = React.useState<number | null>(null);
@@ -165,18 +180,49 @@ export default function LiveDemoPage() {
   async function ingestFiles(fileList: FileList | File[]) {
     const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
-    if (pages.length >= MAX_DEMO_PAGES) {
-      toast.push(`Maximum ${MAX_DEMO_PAGES} pages per live demo scan.`, "error");
-      return;
+
+    // For large single PDFs (over 12 pages, up to 1,000+), keep lazy streaming handle
+    // so browser RAM stays flat and we stream 2 pages per Vercel request.
+    if (incoming.length === 1 && incoming[0] && isPdfFile(incoming[0])) {
+      try {
+        setError(null);
+        setPrepMessage("Inspecting PDF page count…");
+        const stream = await openPdfStream(incoming[0]);
+        const count = stream.numPages;
+        if (count > 12) {
+          await stream.destroy();
+          pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+          setPages([]);
+          setPendingLargePdf({ file: incoming[0], numPages: count });
+          setResult(null);
+          toast.push(
+            `Ready to stream ${count} pages in automatic batches (${Math.ceil(count / ANALYZE_BATCH_SIZE)} batches).`,
+            "success",
+          );
+          return;
+        }
+        await stream.destroy();
+      } catch (err) {
+        toast.push(err instanceof Error ? err.message : "Could not read PDF.", "error");
+        setPrepMessage(null);
+        return;
+      } finally {
+        setPrepMessage(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
     }
+
     try {
       setError(null);
+      setPendingLargePdf(null);
       setPrepMessage("Normalizing uploaded pages…");
-      const normalized = await normalizeFiles(incoming, pages.length, (msg) =>
-        setPrepMessage(msg),
+      const normalized = await normalizeFiles(
+        incoming,
+        pages.length,
+        (msg) => setPrepMessage(msg),
+        { applyPreprocessing: usePreprocessing },
       );
-      const allowed = normalized.slice(0, MAX_DEMO_PAGES - pages.length);
-      setPages((prev) => [...prev, ...allowed]);
+      setPages((prev) => [...prev, ...normalized]);
       setResult(null);
       setActivePreviewPage(0);
     } catch (err) {
@@ -248,8 +294,11 @@ export default function LiveDemoPage() {
   }
 
   function handleResetAll() {
+    cancelRef.current = true;
     pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     setPages([]);
+    setPendingLargePdf(null);
+    setBatchProgress(null);
     setResult(null);
     setError(null);
     setActivePreviewPage(0);
@@ -327,49 +376,155 @@ export default function LiveDemoPage() {
   }
 
   async function handleAnalyze() {
-    if (pages.length === 0) {
+    if (pages.length === 0 && !pendingLargePdf) {
       toast.push("Attach a PDF or photo of an answer sheet first.", "error");
       return;
     }
 
+    cancelRef.current = false;
     setAnalyzing(true);
     setError(null);
     setStageIdx(0);
 
+    const parsedMax = Number(maxMarks);
+    const maxPerQ =
+      Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined;
+
     try {
-      const encoded = await Promise.all(
-        pages.map(async (p, idx) => {
-          const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob);
-          return { mimeType, dataBase64, pageNo: idx + 1 };
-        }),
-      );
+      let merged: InstantAnalyzeResponse | null = null;
+      const startedAt = Date.now();
 
-      const parsedMax = Number(maxMarks);
-      const res = await fetch("/api/demo/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          images: encoded,
-          subject: subject.trim() || undefined,
-          question_hint: questionHint.trim() || undefined,
-          max_marks_per_question:
-            Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined,
-        }),
-      });
+      const mergeBatch = (batchRes: InstantAnalyzeResponse) => {
+        if (!merged) {
+          merged = { ...batchRes };
+        } else {
+          const offset = merged.questions.length;
+          const renumbered = batchRes.questions.map((q, idx) => ({
+            ...q,
+            question_number: offset + idx + 1,
+          }));
+          const allQs = [...merged.questions, ...renumbered];
+          const totalAwarded =
+            Math.round(allQs.reduce((s, q) => s + q.awarded_marks, 0) * 2) / 2;
+          const totalMax =
+            Math.round(allQs.reduce((s, q) => s + q.max_marks, 0) * 2) / 2;
+          merged = {
+            ...merged,
+            questions: allQs,
+            total_awarded: totalAwarded,
+            total_max: totalMax,
+            percentage:
+              totalMax > 0 ? Math.round((totalAwarded / totalMax) * 1000) / 10 : 0,
+            flags_summary: [...merged.flags_summary, ...batchRes.flags_summary],
+            latency_ms: Date.now() - startedAt,
+            class_counts: {
+              correct: allQs.filter((q) => q.answer_class === "Correct Answer").length,
+              partial: allQs.filter((q) => q.answer_class === "Partial Answer").length,
+              incorrect: allQs.filter((q) => q.answer_class === "Incorrect Answer").length,
+              unanswered: allQs.filter((q) => q.answer_class === "Unanswered").length,
+            },
+          };
+        }
+        setResult(merged);
+      };
 
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.error?.message ?? "Analysis failed.");
+      // Path A: Streaming large PDF (100–1,000+ pages!) 2 pages at a time
+      if (pendingLargePdf) {
+        const stream = await openPdfStream(pendingLargePdf.file);
+        const totalPages = stream.numPages;
+        const totalBatches = Math.ceil(totalPages / ANALYZE_BATCH_SIZE);
+        try {
+          for (let start = 1, batchNo = 1; start <= totalPages; start += ANALYZE_BATCH_SIZE, batchNo += 1) {
+            if (cancelRef.current) break;
+            const end = Math.min(totalPages, start + ANALYZE_BATCH_SIZE - 1);
+            setBatchProgress({ donePages: start - 1, totalPages, batchNo, totalBatches });
+
+            const batchPages = await stream.renderRange(start, end, {
+              maxDim: 1280,
+              quality: 0.72,
+              applyPreprocessing: usePreprocessing,
+            });
+            const encoded = await Promise.all(
+              batchPages.map(async (p, idx) => {
+                const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob);
+                URL.revokeObjectURL(p.previewUrl);
+                return { mimeType, dataBase64, pageNo: start + idx };
+              }),
+            );
+
+            const res = await fetch("/api/demo/analyze", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                images: encoded,
+                subject: subject.trim() || undefined,
+                question_hint: questionHint.trim() || undefined,
+                max_marks_per_question: maxPerQ,
+                preprocessing_applied: usePreprocessing,
+              }),
+            });
+            const body = await res.json().catch(() => null);
+            if (!res.ok) {
+              throw new Error(body?.error?.message ?? `Batch ${batchNo} failed.`);
+            }
+            mergeBatch(body as InstantAnalyzeResponse);
+            setBatchProgress({ donePages: end, totalPages, batchNo, totalBatches });
+          }
+        } finally {
+          await stream.destroy();
+          setBatchProgress(null);
+        }
+      } else {
+        // Path B: Standard pages (still chunked cleanly so large photo sets never hit 4.5 MB!)
+        const totalPages = pages.length;
+        const totalBatches = Math.ceil(totalPages / ANALYZE_BATCH_SIZE);
+        for (let start = 0, batchNo = 1; start < totalPages; start += ANALYZE_BATCH_SIZE, batchNo += 1) {
+          if (cancelRef.current) break;
+          const slice = pages.slice(start, start + ANALYZE_BATCH_SIZE);
+          setBatchProgress({ donePages: start, totalPages, batchNo, totalBatches });
+
+          const encoded = await Promise.all(
+            slice.map(async (p, idx) => {
+              const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob);
+              return { mimeType, dataBase64, pageNo: start + idx + 1 };
+            }),
+          );
+
+          const res = await fetch("/api/demo/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              images: encoded,
+              subject: subject.trim() || undefined,
+              question_hint: questionHint.trim() || undefined,
+              max_marks_per_question: maxPerQ,
+              preprocessing_applied: usePreprocessing,
+            }),
+          });
+          const body = await res.json().catch(() => null);
+          if (!res.ok) {
+            throw new Error(body?.error?.message ?? "Analysis failed.");
+          }
+          mergeBatch(body as InstantAnalyzeResponse);
+          setBatchProgress({
+            donePages: Math.min(totalPages, start + slice.length),
+            totalPages,
+            batchNo,
+            totalBatches,
+          });
+        }
+        setBatchProgress(null);
       }
 
-      setResult(body as InstantAnalyzeResponse);
       setActivePreviewPage(0);
-      toast.push(
-        body.analysis_mode === "gemini_live"
-          ? "Live Gemini Vision evaluation complete."
-          : "Evaluation ready (preview mode — add GEMINI_API_KEY for live vision).",
-        "success",
-      );
+      if (merged) {
+        toast.push(
+          (merged as InstantAnalyzeResponse).analysis_mode === "gemini_live"
+            ? "Live Gemini Vision evaluation complete (IJSREM 2025 framework)."
+            : "Evaluation ready using IJSREM 2025 framework (preview mode — add GEMINI_API_KEY for live vision).",
+          "success",
+        );
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -378,6 +533,7 @@ export default function LiveDemoPage() {
       );
     } finally {
       setAnalyzing(false);
+      setBatchProgress(null);
     }
   }
 
@@ -459,7 +615,7 @@ export default function LiveDemoPage() {
                 Drop an answer sheet PDF or page photo
               </h2>
               <p className="mt-1 max-w-md text-[13px] text-ink-muted">
-                Accepts <strong>PDF, JPG, PNG, WebP, HEIC</strong> (up to {MAX_DEMO_PAGES} pages). Everything is resized and rotated directly in your browser.
+                Accepts <strong>PDF, JPG, PNG, WebP, HEIC</strong> — supports <strong>100 to 1,000+ pages per PDF</strong> via automatic streaming batches using the <strong>IJSREM (Feb 2025)</strong> framework.
               </p>
 
               <input
@@ -626,7 +782,39 @@ export default function LiveDemoPage() {
                   className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
                 />
               </label>
+
+              <label className="flex items-center gap-2 border-t border-hairline pt-2.5 text-[12px] text-ink sm:col-span-12">
+                <input
+                  type="checkbox"
+                  checked={usePreprocessing}
+                  onChange={(e) => setUsePreprocessing(e.target.checked)}
+                  className="accent-[#b3261e]"
+                />
+                <span>
+                  <strong>IJSREM Pre-processing:</strong> Apply grayscale luminance, soft binarization, and noise reduction before OCR (Section III.A)
+                </span>
+              </label>
             </div>
+
+            {pendingLargePdf ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-ink/30 bg-surface px-4 py-3 text-[13px]">
+                <div>
+                  <p className="font-semibold text-ink">
+                    Large PDF queued: {pendingLargePdf.file.name}
+                  </p>
+                  <p className="font-mono text-[12px] text-ink-muted tabular-nums">
+                    {pendingLargePdf.numPages} pages · {Math.ceil(pendingLargePdf.numPages / ANALYZE_BATCH_SIZE)} streaming batches (up to {MAX_DEMO_PAGES} pages supported)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingLargePdf(null)}
+                  className="text-[12px] text-red-pen hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : null}
 
             {error ? (
               <ErrorBanner
@@ -641,17 +829,23 @@ export default function LiveDemoPage() {
             <button
               type="button"
               onClick={() => void handleAnalyze()}
-              disabled={pages.length === 0 || analyzing}
+              disabled={(pages.length === 0 && !pendingLargePdf) || analyzing}
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[2px] bg-ink text-[15px] font-medium text-surface transition-colors hover:bg-red-pen disabled:cursor-not-allowed disabled:opacity-45"
             >
               {analyzing ? (
                 <>
                   <CircleNotch size={18} className="animate-spin" />
-                  Evaluating answer sheet…
+                  {batchProgress
+                    ? `Evaluating pages ${batchProgress.donePages}/${batchProgress.totalPages} (Batch ${batchProgress.batchNo}/${batchProgress.totalBatches})…`
+                    : "Evaluating answer sheet…"}
                 </>
               ) : (
                 <>
-                  Analyze answer sheet ({pages.length} page{pages.length === 1 ? "" : "s"})
+                  Analyze answer sheet (
+                  {pendingLargePdf
+                    ? `${pendingLargePdf.numPages} pages · streamed`
+                    : `${pages.length} page${pages.length === 1 ? "" : "s"}`}
+                  )
                   <ArrowRight size={16} />
                 </>
               )}
@@ -754,6 +948,31 @@ export default function LiveDemoPage() {
                 </div>
               </div>
 
+              {result.class_counts ? (
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-3 text-[11px] font-mono tabular-nums">
+                  <span className="mr-1 uppercase tracking-wide text-ink-muted">
+                    IJSREM 4-Class:
+                  </span>
+                  <span className="rounded-[2px] border border-approved/30 bg-paper px-2 py-0.5 text-approved">
+                    Correct: {result.class_counts.correct}
+                  </span>
+                  <span className="rounded-[2px] border border-ink/25 bg-paper px-2 py-0.5 text-ink">
+                    Partial: {result.class_counts.partial}
+                  </span>
+                  <span className="rounded-[2px] border border-red-pen/30 bg-warn px-2 py-0.5 text-red-pen">
+                    Incorrect: {result.class_counts.incorrect}
+                  </span>
+                  <span className="rounded-[2px] border border-hairline bg-paper px-2 py-0.5 text-ink-muted">
+                    Unanswered: {result.class_counts.unanswered}
+                  </span>
+                  {result.preprocessing_applied ? (
+                    <span className="ml-auto rounded-[2px] border border-hairline bg-paper px-2 py-0.5 text-ink-muted">
+                      Pre-processed (Binarized)
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
               {result.flags_summary.length > 0 ? (
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-hairline pt-3">
                   {result.flags_summary.map((flag) => (
@@ -831,7 +1050,30 @@ export default function LiveDemoPage() {
                       <h3 className="mt-1 font-serif text-[20px] font-medium leading-snug text-ink">
                         {q.question_summary}
                       </h3>
-                      <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-ink-muted">
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-ink-muted">
+                        <span
+                          className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                            q.answer_class === "Correct Answer"
+                              ? "border-approved/40 bg-paper text-approved"
+                              : q.answer_class === "Partial Answer"
+                                ? "border-ink/30 bg-paper text-ink"
+                                : "border-red-pen/35 bg-warn text-red-pen"
+                          }`}
+                        >
+                          {q.answer_class}
+                        </span>
+                        <span>
+                          Cosine match:{" "}
+                          <span className="font-mono font-semibold text-ink tabular-nums">
+                            {q.semantic_similarity_pct}%
+                          </span>
+                        </span>
+                        <span>
+                          Tokens:{" "}
+                          <span className="font-mono text-ink tabular-nums">
+                            {q.token_count}
+                          </span>
+                        </span>
                         <span>
                           Legibility:{" "}
                           <span className="font-mono text-ink tabular-nums">
@@ -977,6 +1219,46 @@ export default function LiveDemoPage() {
                       })}
                     </ul>
                   </div>
+
+                  {/* IJSREM Matched & Missing Keywords */}
+                  {q.matched_keywords.length > 0 || q.missing_keywords.length > 0 ? (
+                    <div className="mt-4 grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-paper p-3.5 sm:grid-cols-2">
+                      <div>
+                        <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-approved">
+                          Matched key terms ({q.matched_keywords.length})
+                        </h4>
+                        <div className="flex flex-wrap gap-1.5">
+                          {q.matched_keywords.map((kw) => (
+                            <span
+                              key={kw}
+                              className="rounded-[2px] border border-approved/30 bg-surface px-1.5 py-0.5 font-mono text-[11px] text-approved"
+                            >
+                              {kw}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-red-pen">
+                          Missing key terms ({q.missing_keywords.length})
+                        </h4>
+                        <div className="flex flex-wrap gap-1.5">
+                          {q.missing_keywords.length > 0 ? (
+                            q.missing_keywords.map((kw) => (
+                              <span
+                                key={kw}
+                                className="rounded-[2px] border border-red-pen/30 bg-warn px-1.5 py-0.5 font-mono text-[11px] text-red-pen"
+                              >
+                                {kw}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[11px] text-approved">All key terms covered</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
 
                   {/* Accurate Model Answer */}
                   <div className="mt-5 rounded-sm border border-approved/35 bg-paper p-4">

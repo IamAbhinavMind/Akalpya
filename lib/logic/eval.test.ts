@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeDualEvalMetrics, groupPagesIntoPackets } from "./eval";
+import {
+  classifyAnswerScore,
+  computeDualEvalMetrics,
+  computeFourClassMetrics,
+  groupPagesIntoPackets,
+} from "./eval";
 
 describe("groupPagesIntoPackets", () => {
   it("splits multi-student pages strictly at detected cover headers without losing any page", () => {
@@ -37,5 +42,21 @@ describe("computeDualEvalMetrics", () => {
     expect(metrics.big_disagreements_flagged).toBe(1);
     expect(metrics.flag_recall_pct).toBe(50);
     expect(metrics.teacher_edit_rate_pct).toBe(75);
+    expect(metrics.macro_f1_pct).toBeDefined();
+  });
+
+  it("classifies answers into 4 IJSREM classes and computes macro precision/recall/F1", () => {
+    expect(classifyAnswerScore(5, 5, true)).toBe("Correct Answer");
+    expect(classifyAnswerScore(3, 5, true)).toBe("Partial Answer");
+    expect(classifyAnswerScore(1, 5, true)).toBe("Incorrect Answer");
+    expect(classifyAnswerScore(0, 5, false)).toBe("Unanswered");
+
+    const four = computeFourClassMetrics([
+      { predicted: "Correct Answer", actual: "Correct Answer" },
+      { predicted: "Partial Answer", actual: "Partial Answer" },
+      { predicted: "Incorrect Answer", actual: "Partial Answer" },
+    ]);
+    expect(four.accuracy_pct).toBeCloseTo(66.7, 1);
+    expect(four.f1_pct).toBeGreaterThan(0);
   });
 });

@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       subject: data.subject,
       questionHint: data.question_hint,
       maxMarksPerQuestion: data.max_marks_per_question,
+      preprocessingApplied: data.preprocessing_applied,
     });
 
     return NextResponse.json(result);

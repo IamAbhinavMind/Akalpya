@@ -63,31 +63,55 @@ export function BulkPacketSplitter({ examId }: { examId: string }) {
       const normalized = await normalizeFiles(Array.from(fileList), 0);
       setPages(normalized);
 
-      const encoded = await Promise.all(
-        normalized.slice(0, 30).map(async (p, idx) => {
-          const item = await pageToCompactBase64(p);
-          return { page_no: idx + 1, mimeType: item.mimeType, dataBase64: item.dataBase64 };
-        }),
-      );
+      // Process pages in compact chunks (5 pages per request) so even 100–1,000-page PDFs
+      // stay safely under Vercel's 4.5 MB request body limit.
+      const chunkSize = 5;
+      const mergedGroups: PacketGroup[] = [];
+      let latestMode: "gemini_live" | "heuristic_preview" = "heuristic_preview";
 
-      const res = await fetch("/api/packets/split", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          images: encoded,
-          pages_per_student_hint: hintPerStudent,
-        }),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.error?.message ?? "Could not detect student boundaries.");
+      for (let start = 0; start < normalized.length; start += chunkSize) {
+        const slice = normalized.slice(start, start + chunkSize);
+        const encoded = await Promise.all(
+          slice.map(async (p, idx) => {
+            const item = await pageToCompactBase64(p);
+            return {
+              page_no: start + idx + 1,
+              mimeType: item.mimeType,
+              dataBase64: item.dataBase64,
+            };
+          }),
+        );
+
+        const res = await fetch("/api/packets/split", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            images: encoded,
+            pages_per_student_hint: hintPerStudent,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(body?.error?.message ?? "Could not detect student boundaries.");
+        }
+
+        const parsed = body as PacketSplitResponse;
+        latestMode = parsed.mode;
+        for (const g of parsed.groups) {
+          const idx = mergedGroups.length + 1;
+          mergedGroups.push({
+            ...g,
+            group_id: `pkt-${idx}`,
+            name: g.name === `Student 1` && start > 0 ? `Student ${idx}` : g.name,
+            roll_no: g.roll_no.startsWith("PKT-") ? `PKT-${String(idx).padStart(2, "0")}` : g.roll_no,
+          });
+        }
       }
 
-      const parsed = body as PacketSplitResponse;
-      setSplitMode(parsed.mode);
-      setGroups(parsed.groups);
+      setSplitMode(latestMode);
+      setGroups(mergedGroups);
       toast.push(
-        `Detected ${parsed.groups.length} student script${parsed.groups.length === 1 ? "" : "s"} across ${parsed.total_pages} pages.`,
+        `Detected ${mergedGroups.length} student script${mergedGroups.length === 1 ? "" : "s"} across ${normalized.length} pages.`,
         "success",
       );
     } catch (err) {

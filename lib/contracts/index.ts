@@ -142,7 +142,7 @@ export const UploadSignRequestSchema = z.object({
       }),
     )
     .min(1)
-    .max(15),
+    .max(1000),
 });
 export type UploadSignRequest = z.infer<typeof UploadSignRequestSchema>;
 
@@ -633,7 +633,16 @@ export type CalibrationSummary = z.infer<typeof CalibrationSummarySchema>;
 
 // ---------------------------------------------------------------------------
 // Live Try-Demo Instant Answer Sheet Evaluation Contracts
+// (Aligned with IJSREM Vol. 09 Issue 02 Feb-2025 Framework + Chunked PDFs)
 // ---------------------------------------------------------------------------
+
+export const AnswerClassSchema = z.enum([
+  "Correct Answer",
+  "Partial Answer",
+  "Incorrect Answer",
+  "Unanswered",
+]);
+export type AnswerClass = z.infer<typeof AnswerClassSchema>;
 
 export const InstantAnalyzeRequestSchema = z.object({
   images: z
@@ -645,10 +654,11 @@ export const InstantAnalyzeRequestSchema = z.object({
       }),
     )
     .min(1, "Upload at least one page image or PDF")
-    .max(8, "Maximum 8 pages per instant demo scan"),
+    .max(100, "Send up to 100 pages per batch (larger PDFs stream in automatic batches)"),
   subject: z.string().max(100).optional(),
   question_hint: z.string().max(600).optional(),
   max_marks_per_question: z.number().finite().positive().max(100).optional(),
+  preprocessing_applied: z.boolean().optional(),
 });
 export type InstantAnalyzeRequest = z.infer<typeof InstantAnalyzeRequestSchema>;
 
@@ -669,6 +679,12 @@ export const InstantQuestionResultSchema = z.object({
   page_refs: z.array(z.number().int().positive()),
   max_marks: z.number().finite().positive(),
   awarded_marks: z.number().finite().min(0),
+  // IJSREM 2025 framework evaluation fields
+  answer_class: AnswerClassSchema.default("Partial Answer"),
+  semantic_similarity_pct: z.number().finite().min(0).max(100).default(70),
+  matched_keywords: z.array(z.string()).default([]),
+  missing_keywords: z.array(z.string()).default([]),
+  token_count: z.number().int().nonnegative().default(0),
   rubric_breakdown: z.array(InstantRubricItemSchema).min(1),
   accurate_answer: z.string().min(1),
   detailed_explanation: z.string().min(1),
@@ -694,6 +710,15 @@ export const InstantAnalyzeResponseSchema = InstantAnalysisAiOutputSchema.extend
   total_max: z.number().finite().positive(),
   percentage: z.number().finite().min(0).max(100),
   flags_summary: z.array(z.string()),
+  preprocessing_applied: z.boolean().default(false),
+  class_counts: z
+    .object({
+      correct: z.number().int().nonnegative(),
+      partial: z.number().int().nonnegative(),
+      incorrect: z.number().int().nonnegative(),
+      unanswered: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 export type InstantAnalyzeResponse = z.infer<typeof InstantAnalyzeResponseSchema>;
 
@@ -734,8 +759,8 @@ export const PacketSplitRequestSchema = z.object({
       }),
     )
     .min(1)
-    .max(30),
-  pages_per_student_hint: z.number().int().positive().max(15).optional(),
+    .max(1000),
+  pages_per_student_hint: z.number().int().positive().max(100).optional(),
 });
 export type PacketSplitRequest = z.infer<typeof PacketSplitRequestSchema>;
 
@@ -758,6 +783,11 @@ export const EvalMetricsSchema = z.object({
   big_disagreements_flagged: z.number().int().nonnegative(),
   flag_recall_pct: z.number().finite().min(0).max(100),
   teacher_edit_rate_pct: z.number().finite().min(0).max(100),
+  // IJSREM 2025 4-class evaluation metrics (Accuracy, Precision, Recall, F1)
+  classification_accuracy_pct: z.number().finite().min(0).max(100).optional(),
+  macro_precision_pct: z.number().finite().min(0).max(100).optional(),
+  macro_recall_pct: z.number().finite().min(0).max(100).optional(),
+  macro_f1_pct: z.number().finite().min(0).max(100).optional(),
   source: z.enum(["teacher_approved", "csv_upload"]),
 });
 export type EvalMetrics = z.infer<typeof EvalMetricsSchema>;

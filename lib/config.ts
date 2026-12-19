@@ -25,8 +25,8 @@ export const config = {
     similarityMinWords: parseNumberEnv("SIMILARITY_MIN_WORDS", 25),
   },
   upload: {
-    maxFileSizeBytes: 25 * 1024 * 1024,
-    maxPagesPerStudent: 15,
+    maxFileSizeBytes: 250 * 1024 * 1024, // 250 MB supports 100–1,000-page PDFs
+    maxPagesPerStudent: 1000,
     maxDimensionPx: 2000,
     jpegQuality: 0.85,
   },

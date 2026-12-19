@@ -360,6 +360,32 @@ export default function InsightsPage() {
                   <span className="text-[11px] text-ink-muted">marks adjusted by faculty</span>
                 </div>
               </div>
+
+              {/* IJSREM (Feb 2025) 4-Class Metrics Strip */}
+              {activeEval.classification_accuracy_pct !== undefined ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline bg-paper px-4 py-2.5 font-mono text-[12px] tabular-nums">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                    IJSREM 4-Class Metrics:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-4 text-ink">
+                    <span>
+                      Accuracy:{" "}
+                      <strong className="text-approved">
+                        {activeEval.classification_accuracy_pct}%
+                      </strong>
+                    </span>
+                    <span>
+                      Precision: <strong>{activeEval.macro_precision_pct}%</strong>
+                    </span>
+                    <span>
+                      Recall: <strong>{activeEval.macro_recall_pct}%</strong>
+                    </span>
+                    <span>
+                      F1-Score: <strong className="text-red-pen">{activeEval.macro_f1_pct}%</strong>
+                    </span>
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 

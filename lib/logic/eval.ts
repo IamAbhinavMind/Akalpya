@@ -1,4 +1,10 @@
-import type { Answer, EvalMetrics, PacketGroup, PacketPageMeta } from "@/lib/contracts";
+import type {
+  Answer,
+  AnswerClass,
+  EvalMetrics,
+  PacketGroup,
+  PacketPageMeta,
+} from "@/lib/contracts";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -6,6 +12,75 @@ function round2(n: number): number {
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+/**
+ * Classifies a score into the 4 canonical IJSREM (Feb 2025) framework classes:
+ * Correct Answer | Partial Answer | Incorrect Answer | Unanswered
+ */
+export function classifyAnswerScore(
+  awarded: number,
+  maxMarks: number,
+  attempted = true,
+): AnswerClass {
+  if (!attempted) return "Unanswered";
+  if (maxMarks <= 0) return "Incorrect Answer";
+  const pct = awarded / maxMarks;
+  if (pct >= 0.85) return "Correct Answer";
+  if (pct >= 0.35) return "Partial Answer";
+  return "Incorrect Answer";
+}
+
+/**
+ * Computes macro Precision, Recall, F1, and Accuracy across the 4 IJSREM classes.
+ */
+export function computeFourClassMetrics(
+  pairs: Array<{ predicted: AnswerClass; actual: AnswerClass }>,
+): {
+  accuracy_pct: number;
+  precision_pct: number;
+  recall_pct: number;
+  f1_pct: number;
+} {
+  if (pairs.length === 0) {
+    return { accuracy_pct: 100, precision_pct: 100, recall_pct: 100, f1_pct: 100 };
+  }
+
+  const classes: AnswerClass[] = [
+    "Correct Answer",
+    "Partial Answer",
+    "Incorrect Answer",
+    "Unanswered",
+  ];
+  const exactMatches = pairs.filter((p) => p.predicted === p.actual).length;
+  const accuracy = (exactMatches / pairs.length) * 100;
+
+  let precisionSum = 0;
+  let recallSum = 0;
+  let f1Sum = 0;
+  let activeClasses = 0;
+
+  for (const cls of classes) {
+    const tp = pairs.filter((p) => p.predicted === cls && p.actual === cls).length;
+    const fp = pairs.filter((p) => p.predicted === cls && p.actual !== cls).length;
+    const fn = pairs.filter((p) => p.predicted !== cls && p.actual === cls).length;
+    if (tp + fp + fn === 0) continue;
+    activeClasses += 1;
+    const prec = tp + fp > 0 ? tp / (tp + fp) : 0;
+    const rec = tp + fn > 0 ? tp / (tp + fn) : 0;
+    const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+    precisionSum += prec;
+    recallSum += rec;
+    f1Sum += f1;
+  }
+
+  const denom = Math.max(1, activeClasses);
+  return {
+    accuracy_pct: round1(accuracy),
+    precision_pct: round1((precisionSum / denom) * 100),
+    recall_pct: round1((recallSum / denom) * 100),
+    f1_pct: round1((f1Sum / denom) * 100),
+  };
 }
 
 /**
@@ -87,6 +162,12 @@ export function computeDualEvalMetrics(
     if (p.edited ?? diff > 0) edited += 1;
   }
 
+  const classPairs = valid.map((p) => ({
+    predicted: classifyAnswerScore(p.marks_ai as number, 5, true),
+    actual: classifyAnswerScore(p.marks_teacher, 5, true),
+  }));
+  const clsMetrics = computeFourClassMetrics(classPairs);
+
   return {
     compared_count: valid.length,
     mae: round2(absErrSum / valid.length),
@@ -96,6 +177,10 @@ export function computeDualEvalMetrics(
     flag_recall_pct:
       bigDisagreements > 0 ? round1((bigFlagged / bigDisagreements) * 100) : 100,
     teacher_edit_rate_pct: round1((edited / valid.length) * 100),
+    classification_accuracy_pct: clsMetrics.accuracy_pct,
+    macro_precision_pct: clsMetrics.precision_pct,
+    macro_recall_pct: clsMetrics.recall_pct,
+    macro_f1_pct: clsMetrics.f1_pct,
     source,
   };
 }
