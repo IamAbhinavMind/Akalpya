@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { InteractiveLanding } from "@/components/landing/InteractiveLanding";
 
 export default function HomePage() {
-  redirect("/exams");
+  return <InteractiveLanding />;
 }

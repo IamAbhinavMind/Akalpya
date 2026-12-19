@@ -157,9 +157,9 @@ function LoginForm() {
           </Link>
           <span className="font-serif text-[26px] text-red-pen">परख</span>
         </div>
-        <p className="mt-3 font-serif text-[22px] leading-snug text-ink">
+        <h1 className="mt-3 font-serif text-[22px] font-normal leading-snug text-ink">
           Faculty evaluation workspace for handwritten university scripts.
-        </p>
+        </h1>
         <p className="mt-3 text-[14px] leading-relaxed text-ink-muted">
           Sign in with your university email to manage exams, grade scripts against rubrics, and ripple consistent marking decisions across an entire class with{" "}
           <strong className="font-medium text-ink">Rubric Ripple</strong>.
