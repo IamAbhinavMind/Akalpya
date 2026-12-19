@@ -1,0 +1,930 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowClockwise,
+  Check,
+  CircleNotch,
+  Lightbulb,
+  Printer,
+  Trash,
+  UploadSimple,
+  WarningCircle,
+  X,
+} from "@phosphor-icons/react";
+import { useToast } from "@/components/providers";
+import {
+  ConfidenceMeter,
+  ErrorBanner,
+  MarginMark,
+} from "@/components/ui/primitives";
+import {
+  normalizeFiles,
+  rotatePage90,
+  type NormalizedPage,
+} from "@/lib/client/normalize";
+import type { InstantAnalyzeResponse } from "@/lib/contracts";
+
+const MAX_DEMO_PAGES = 8;
+
+async function blobToCompressedBase64(blob: Blob): Promise<{
+  mimeType: string;
+  dataBase64: string;
+}> {
+  const bitmap = await createImageBitmap(blob);
+  const maxDim = 1400;
+  const longest = Math.max(bitmap.width, bitmap.height);
+  const scale = longest > maxDim ? maxDim / longest : 1;
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D context unavailable.");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+  const base64 = dataUrl.split(",")[1] ?? "";
+  return { mimeType: "image/jpeg", dataBase64: base64 };
+}
+
+async function svgUrlToPage(url: string, label: string): Promise<NormalizedPage> {
+  const res = await fetch(url);
+  const svgText = await res.text();
+  const img = new Image();
+  const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(svgBlob);
+
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error(`Could not load sample sheet: ${label}`));
+    img.src = blobUrl;
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth || 900;
+  canvas.height = img.naturalHeight || 1200;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    URL.revokeObjectURL(blobUrl);
+    throw new Error("Canvas context unavailable.");
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(blobUrl);
+
+  const jpegBlob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Could not render sample page."))),
+      "image/jpeg",
+      0.85,
+    );
+  });
+
+  return {
+    id: `sample-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    blob: jpegBlob,
+    previewUrl: URL.createObjectURL(jpegBlob),
+    width: canvas.width,
+    height: canvas.height,
+    rotation: 0,
+    sourceName: label,
+  };
+}
+
+function renderTranscript(text: string) {
+  const parts = text.split(/(\[illegible\])/gi);
+  return parts.map((part, idx) =>
+    /^\[illegible\]$/i.test(part) ? (
+      <mark
+        key={idx}
+        className="rounded-[2px] border border-red-pen/30 bg-warn px-1 font-mono text-[12px] text-red-pen"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    ),
+  );
+}
+
+const PROGRESS_STAGES = [
+  "Optimizing portrait page images for vision analysis",
+  "Reading handwriting verbatim (marking unclear words [illegible])",
+  "Building ideal model answer & criterion rubric",
+  "Scoring evidence quotes & calculating marks deterministically",
+];
+
+export default function LiveDemoPage() {
+  const toast = useToast();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const [pages, setPages] = React.useState<NormalizedPage[]>([]);
+  const [prepMessage, setPrepMessage] = React.useState<string | null>(null);
+  const [dragActive, setDragActive] = React.useState(false);
+
+  const [subject, setSubject] = React.useState("");
+  const [maxMarks, setMaxMarks] = React.useState<string>("5");
+  const [questionHint, setQuestionHint] = React.useState("");
+
+  const [analyzing, setAnalyzing] = React.useState(false);
+  const [stageIdx, setStageIdx] = React.useState(0);
+  const [error, setError] = React.useState<string | null>(null);
+  const [result, setResult] = React.useState<InstantAnalyzeResponse | null>(null);
+  const [activePreviewPage, setActivePreviewPage] = React.useState(0);
+  const [zoomed, setZoomed] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!analyzing) {
+      setStageIdx(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setStageIdx((prev) => Math.min(PROGRESS_STAGES.length - 1, prev + 1));
+    }, 2200);
+    return () => clearInterval(timer);
+  }, [analyzing]);
+
+  async function ingestFiles(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+    if (pages.length >= MAX_DEMO_PAGES) {
+      toast.push(`Maximum ${MAX_DEMO_PAGES} pages per live demo scan.`, "error");
+      return;
+    }
+    try {
+      setError(null);
+      setPrepMessage("Normalizing uploaded pages…");
+      const normalized = await normalizeFiles(incoming, pages.length, (msg) =>
+        setPrepMessage(msg),
+      );
+      const allowed = normalized.slice(0, MAX_DEMO_PAGES - pages.length);
+      setPages((prev) => [...prev, ...allowed]);
+      setResult(null);
+      setActivePreviewPage(0);
+    } catch (err) {
+      toast.push(
+        err instanceof Error ? err.message : "Could not process this file.",
+        "error",
+      );
+    } finally {
+      setPrepMessage(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function loadSample(kind: "neat" | "messy") {
+    try {
+      setError(null);
+      setResult(null);
+      pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      setPrepMessage("Loading sample handwritten sheet…");
+      if (kind === "neat") {
+        const p1 = await svgUrlToPage("/demo/ananya-p1.svg", "Ananya Sharma — Page 1");
+        const p2 = await svgUrlToPage("/demo/ananya-p2.svg", "Ananya Sharma — Page 2");
+        setPages([p1, p2]);
+        setSubject("Biology — Class XII");
+      } else {
+        const p1 = await svgUrlToPage("/demo/vikram-p1.svg", "Vikram Patel — Messy sheet");
+        setPages([p1]);
+        setSubject("Biology — Class XII");
+      }
+      setActivePreviewPage(0);
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Could not load sample.", "error");
+    } finally {
+      setPrepMessage(null);
+    }
+  }
+
+  async function handleRotate(id: string) {
+    const target = pages.find((p) => p.id === id);
+    if (!target) return;
+    try {
+      const rotated = await rotatePage90(target);
+      setPages((prev) => prev.map((p) => (p.id === id ? rotated : p)));
+    } catch {
+      toast.push("Could not rotate this page.", "error");
+    }
+  }
+
+  function handleMove(idx: number, delta: -1 | 1) {
+    setPages((prev) => {
+      const nextIdx = idx + delta;
+      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const a = copy[idx];
+      const b = copy[nextIdx];
+      if (!a || !b) return prev;
+      copy[idx] = b;
+      copy[nextIdx] = a;
+      return copy;
+    });
+  }
+
+  function handleRemove(id: string) {
+    setPages((prev) => {
+      const found = prev.find((p) => p.id === id);
+      if (found) URL.revokeObjectURL(found.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  }
+
+  function handleResetAll() {
+    pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    setPages([]);
+    setResult(null);
+    setError(null);
+    setActivePreviewPage(0);
+    setZoomed(false);
+  }
+
+  async function handleAnalyze() {
+    if (pages.length === 0) {
+      toast.push("Attach a PDF or photo of an answer sheet first.", "error");
+      return;
+    }
+
+    setAnalyzing(true);
+    setError(null);
+    setStageIdx(0);
+
+    try {
+      const encoded = await Promise.all(
+        pages.map(async (p, idx) => {
+          const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob);
+          return { mimeType, dataBase64, pageNo: idx + 1 };
+        }),
+      );
+
+      const parsedMax = Number(maxMarks);
+      const res = await fetch("/api/demo/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          images: encoded,
+          subject: subject.trim() || undefined,
+          question_hint: questionHint.trim() || undefined,
+          max_marks_per_question:
+            Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined,
+        }),
+      });
+
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(body?.error?.message ?? "Analysis failed.");
+      }
+
+      setResult(body as InstantAnalyzeResponse);
+      setActivePreviewPage(0);
+      toast.push(
+        body.analysis_mode === "gemini_live"
+          ? "Live Gemini Vision evaluation complete."
+          : "Evaluation ready (preview mode — add GEMINI_API_KEY for live vision).",
+        "success",
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not evaluate the uploaded answer sheet.",
+      );
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-paper text-ink">
+      {/* Minimal editorial header */}
+      <header className="no-print sticky top-0 z-30 border-b border-hairline bg-surface">
+        <div className="mx-auto flex h-13 max-w-[920px] items-center justify-between px-5 py-2.5">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="flex items-baseline gap-2 text-ink no-underline">
+              <span className="font-serif text-[21px] font-semibold tracking-tight">
+                Parakh
+              </span>
+              <span className="font-serif text-[16px] text-red-pen">परख</span>
+            </Link>
+            <span className="rounded-[2px] border border-red-pen/30 bg-warn px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-red-pen">
+              Live Demo
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-[13px]">
+            <Link
+              href="/exams"
+              className="hidden text-ink-muted hover:text-ink sm:inline"
+            >
+              Class workspace
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[2px] bg-ink px-3 text-[12px] font-medium text-surface hover:bg-red-pen"
+            >
+              Faculty sign in <ArrowRight size={12} />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Portrait Studio Container */}
+      <main className="mx-auto max-w-[780px] px-4 py-8 sm:px-6">
+        <div className="no-print mb-6 border-b border-hairline pb-5">
+          <Link
+            href="/"
+            className="mb-3 inline-flex items-center gap-1 text-[12px] text-ink-muted hover:text-ink"
+          >
+            <ArrowLeft size={13} /> Back to overview
+          </Link>
+          <h1 className="font-serif text-[32px] font-medium leading-tight text-ink sm:text-[36px]">
+            Live AI Answer-Sheet Evaluator
+          </h1>
+          <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
+            Upload any PDF, JPG, PNG, WebP, or HEIC photo of a handwritten answer sheet. No exam setup needed — Parakh reads the handwriting, constructs a rubric, awards marks with quoted evidence, and writes the accurate model answer with an in-depth explanation.
+          </p>
+        </div>
+
+        {/* Step 1: Upload Sheet (hidden when printing result) */}
+        {!result ? (
+          <section className="no-print flex flex-col gap-5">
+            {/* Portrait Dropzone */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                if (e.dataTransfer.files?.length) {
+                  void ingestFiles(e.dataTransfer.files);
+                }
+              }}
+              className={`flex flex-col items-center justify-center rounded-sm border border-dashed px-6 py-10 text-center transition-colors ${
+                dragActive
+                  ? "border-red-pen bg-warn"
+                  : "border-ink/30 bg-surface hover:border-ink"
+              }`}
+            >
+              <UploadSimple size={28} className="text-red-pen" />
+              <h2 className="mt-3 font-serif text-[22px] font-medium text-ink">
+                Drop an answer sheet PDF or page photo
+              </h2>
+              <p className="mt-1 max-w-md text-[13px] text-ink-muted">
+                Accepts <strong>PDF, JPG, PNG, WebP, HEIC</strong> (up to {MAX_DEMO_PAGES} pages). Everything is resized and rotated directly in your browser.
+              </p>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,application/pdf,.heic,.heif"
+                capture="environment"
+                className="sr-only"
+                onChange={(e) => {
+                  if (e.target.files) void ingestFiles(e.target.files);
+                }}
+              />
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-10 items-center gap-2 rounded-[2px] bg-ink px-5 text-[13px] font-medium text-surface transition-colors hover:bg-red-pen"
+                >
+                  <UploadSimple size={15} /> Choose PDF or images
+                </button>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2 border-t border-hairline pt-4 text-[12px] text-ink-muted">
+                <span>No file handy? Try a sample:</span>
+                <button
+                  type="button"
+                  onClick={() => void loadSample("neat")}
+                  className="rounded-[2px] border border-hairline bg-paper px-2.5 py-1 font-medium text-ink hover:border-red-pen hover:text-red-pen"
+                >
+                  Neat script (2 pages)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void loadSample("messy")}
+                  className="rounded-[2px] border border-hairline bg-paper px-2.5 py-1 font-medium text-ink hover:border-red-pen hover:text-red-pen"
+                >
+                  Messy script (1 page)
+                </button>
+              </div>
+            </div>
+
+            {prepMessage ? (
+              <p aria-live="polite" className="text-[13px] text-ink-muted">
+                {prepMessage}
+              </p>
+            ) : null}
+
+            {/* Staged portrait thumbnails */}
+            {pages.length > 0 ? (
+              <div className="rounded-sm border border-hairline bg-surface p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="font-mono text-[12px] font-medium text-ink tabular-nums">
+                    {pages.length} page{pages.length === 1 ? "" : "s"} queued (portrait preview)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    className="text-[12px] text-ink-muted hover:text-red-pen"
+                  >
+                    Clear all
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {pages.map((p, idx) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-col gap-1.5 rounded-[2px] border border-hairline bg-well p-2"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.previewUrl}
+                        alt={`Page ${idx + 1}: ${p.sourceName}`}
+                        className="aspect-[3/4] w-full border border-hairline bg-surface object-contain"
+                      />
+                      <div className="flex items-center justify-between text-ink-muted">
+                        <span className="font-mono text-[11px] font-medium text-ink tabular-nums">
+                          Page {idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label="Move page left"
+                            disabled={idx === 0}
+                            onClick={() => handleMove(idx, -1)}
+                            className="p-0.5 hover:text-ink disabled:opacity-30"
+                          >
+                            <ArrowLeft size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Move page right"
+                            disabled={idx === pages.length - 1}
+                            onClick={() => handleMove(idx, 1)}
+                            className="p-0.5 hover:text-ink disabled:opacity-30"
+                          >
+                            <ArrowRight size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Rotate page 90 degrees"
+                            onClick={() => void handleRotate(p.id)}
+                            className="p-0.5 hover:text-ink"
+                          >
+                            <ArrowClockwise size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Remove page"
+                            onClick={() => handleRemove(p.id)}
+                            className="p-0.5 hover:text-red-pen"
+                          >
+                            <Trash size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Optional grading parameters */}
+            <div className="grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-surface p-4 sm:grid-cols-12">
+              <label className="flex flex-col gap-1 sm:col-span-5">
+                <span className="text-[12px] font-medium text-ink-muted">
+                  Subject <span className="font-normal">(optional)</span>
+                </span>
+                <input
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Auto-detect from sheet"
+                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 sm:col-span-3">
+                <span className="text-[12px] font-medium text-ink-muted">
+                  Marks / question
+                </span>
+                <select
+                  value={maxMarks}
+                  onChange={(e) => setMaxMarks(e.target.value)}
+                  className="h-9 rounded-sm border border-hairline bg-paper px-2.5 font-mono text-[13px] text-ink tabular-nums"
+                >
+                  <option value="">Auto</option>
+                  <option value="5">5 marks</option>
+                  <option value="10">10 marks</option>
+                  <option value="15">15 marks</option>
+                  <option value="20">20 marks</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 sm:col-span-4">
+                <span className="text-[12px] font-medium text-ink-muted">
+                  Question hint <span className="font-normal">(optional)</span>
+                </span>
+                <input
+                  value={questionHint}
+                  onChange={(e) => setQuestionHint(e.target.value)}
+                  placeholder="e.g. Define osmosis"
+                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
+                />
+              </label>
+            </div>
+
+            {error ? (
+              <ErrorBanner
+                title="Evaluation failed"
+                message={error}
+                hint="Verify the uploaded pages are readable and try again."
+                onRetry={() => void handleAnalyze()}
+              />
+            ) : null}
+
+            {/* Primary Analyze Action */}
+            <button
+              type="button"
+              onClick={() => void handleAnalyze()}
+              disabled={pages.length === 0 || analyzing}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[2px] bg-ink text-[15px] font-medium text-surface transition-colors hover:bg-red-pen disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {analyzing ? (
+                <>
+                  <CircleNotch size={18} className="animate-spin" />
+                  Evaluating answer sheet…
+                </>
+              ) : (
+                <>
+                  Analyze answer sheet ({pages.length} page{pages.length === 1 ? "" : "s"})
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+
+            {/* Live Stage Progress */}
+            {analyzing ? (
+              <div
+                aria-live="polite"
+                className="rounded-sm border border-hairline bg-surface p-5"
+              >
+                <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-red-pen">
+                  Parakh evaluation pipeline running
+                </p>
+                <ul className="flex flex-col gap-2.5 text-[13px]">
+                  {PROGRESS_STAGES.map((label, idx) => {
+                    const done = idx < stageIdx;
+                    const active = idx === stageIdx;
+                    return (
+                      <li key={label} className="flex items-center gap-2.5">
+                        {done ? (
+                          <Check size={15} weight="bold" className="shrink-0 text-approved" />
+                        ) : active ? (
+                          <CircleNotch size={15} className="shrink-0 animate-spin text-red-pen" />
+                        ) : (
+                          <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-hairline" />
+                        )}
+                        <span className={active ? "font-medium text-ink" : done ? "text-ink-muted" : "text-ink-muted/60"}>
+                          {label}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        ) : (
+          /* Step 3: Portrait Graded Result Sheet */
+          <article className="print-sheet flex flex-col gap-6">
+            {/* Mode badge */}
+            <div
+              className={`no-print flex flex-wrap items-center justify-between gap-3 rounded-sm border px-4 py-2.5 text-[13px] ${
+                result.analysis_mode === "gemini_live"
+                  ? "border-approved/40 bg-surface text-approved"
+                  : "border-red-pen/30 bg-warn text-ink"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                {result.analysis_mode === "gemini_live" ? (
+                  <>
+                    <Check size={15} weight="bold" />
+                    <strong>Live Gemini Vision analysis</strong> ·{" "}
+                    <span className="font-mono text-[12px]">{result.model_used}</span>
+                  </>
+                ) : (
+                  <>
+                    <WarningCircle size={15} className="shrink-0 text-red-pen" />
+                    <span>
+                      <strong>Preview mode:</strong> add{" "}
+                      <code className="font-mono text-[12px]">GEMINI_API_KEY</code> in Vercel Settings → Environment Variables to analyze arbitrary handwriting with live Gemini Vision.
+                    </span>
+                  </>
+                )}
+              </span>
+              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                {(result.latency_ms / 1000).toFixed(1)}s
+              </span>
+            </div>
+
+            {/* Score Header Card */}
+            <header className="rounded-sm border border-ink bg-surface p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-red-pen">
+                    Parakh Evaluation Sheet
+                  </span>
+                  <h2 className="mt-1 font-serif text-[28px] font-medium leading-tight text-ink">
+                    {result.detected_subject}
+                  </h2>
+                  {result.student_name_detected ? (
+                    <p className="mt-0.5 text-[13px] text-ink-muted">
+                      Student detected: <strong className="text-ink">{result.student_name_detected}</strong>
+                    </p>
+                  ) : null}
+                  <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-ink">
+                    {result.overall_summary}
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-center">
+                  <MarginMark
+                    marks={result.total_awarded}
+                    maxMarks={result.total_max}
+                    size="lg"
+                  />
+                  <span className="mt-1 font-mono text-[13px] font-semibold text-ink tabular-nums">
+                    {result.percentage}%
+                  </span>
+                </div>
+              </div>
+
+              {result.flags_summary.length > 0 ? (
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-hairline pt-3">
+                  {result.flags_summary.map((flag) => (
+                    <span
+                      key={flag}
+                      className="inline-flex items-center gap-1 rounded-[2px] border border-red-pen/30 bg-warn px-2 py-0.5 text-[12px] font-medium text-red-pen"
+                    >
+                      <WarningCircle size={12} /> {flag}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </header>
+
+            {/* Portrait Uploaded Scan Viewer */}
+            {pages.length > 0 ? (
+              <section className="no-print overflow-hidden rounded-sm border border-hairline bg-well">
+                <div className="flex items-center justify-between border-b border-hairline bg-surface px-4 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                      Uploaded scan
+                    </span>
+                    <div className="flex gap-1">
+                      {pages.map((p, idx) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setActivePreviewPage(idx)}
+                          className={`rounded-[2px] border px-2 py-0.5 font-mono text-[11px] tabular-nums ${
+                            idx === activePreviewPage
+                              ? "border-ink bg-paper font-semibold text-ink"
+                              : "border-hairline bg-surface text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          p.{idx + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setZoomed((z) => !z)}
+                    className="text-[12px] font-medium text-ink-muted hover:text-ink"
+                  >
+                    {zoomed ? "Fit portrait" : "Zoom in"}
+                  </button>
+                </div>
+                <div className="flex max-h-[520px] justify-center overflow-auto p-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={pages[activePreviewPage]?.previewUrl}
+                    alt={`Uploaded page ${activePreviewPage + 1}`}
+                    onClick={() => setZoomed((z) => !z)}
+                    className={`cursor-zoom-in border border-hairline bg-surface transition-all ${
+                      zoomed ? "w-[160%] max-w-none cursor-zoom-out" : "max-h-[480px] w-auto"
+                    }`}
+                  />
+                </div>
+              </section>
+            ) : null}
+
+            {/* Per-Question Portrait Evaluation Stack */}
+            <div className="flex flex-col gap-5">
+              {result.questions.map((q) => (
+                <section
+                  key={q.question_number}
+                  className="print-avoid-break rounded-sm border border-hairline bg-surface p-6"
+                >
+                  <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
+                    <div>
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                        Q{q.question_number} · {q.detected_topic} · Page{" "}
+                        {q.page_refs.join(", ")}
+                      </span>
+                      <h3 className="mt-1 font-serif text-[20px] font-medium leading-snug text-ink">
+                        {q.question_summary}
+                      </h3>
+                      <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-ink-muted">
+                        <span>
+                          Legibility:{" "}
+                          <span className="font-mono text-ink tabular-nums">
+                            {Math.round(q.legibility * 100)}%
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          Confidence: <ConfidenceMeter confidence={q.confidence} />
+                        </span>
+                      </div>
+                    </div>
+                    <MarginMark
+                      marks={q.awarded_marks}
+                      maxMarks={q.max_marks}
+                      size="md"
+                    />
+                  </div>
+
+                  {/* Student Transcript */}
+                  <div className="mt-4">
+                    <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      Student answer (transcribed verbatim)
+                    </h4>
+                    <div className="rounded-sm border border-hairline bg-paper p-3.5 text-[13px] leading-relaxed text-ink">
+                      {q.student_transcript
+                        ? renderTranscript(q.student_transcript)
+                        : "No written text detected for this question."}
+                    </div>
+                  </div>
+
+                  {/* Rubric Breakdown */}
+                  <div className="mt-4">
+                    <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      Rubric breakdown &amp; evidence
+                    </h4>
+                    <ul className="flex flex-col gap-2">
+                      {q.rubric_breakdown.map((item, idx) => {
+                        const full = item.awarded >= item.max_marks;
+                        return (
+                          <li
+                            key={idx}
+                            className="flex items-start gap-2.5 border-b border-hairline/70 pb-2 text-[13px] last:border-b-0 last:pb-0"
+                          >
+                            <span className="mt-0.5 shrink-0 font-bold text-red-pen">
+                              {full ? (
+                                <Check size={15} weight="bold" />
+                              ) : (
+                                <X size={15} weight="bold" />
+                              )}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="text-ink">{item.criterion}</span>
+                                <span className="shrink-0 font-mono text-[12px] font-medium text-ink tabular-nums">
+                                  {item.awarded}/{item.max_marks}
+                                </span>
+                              </div>
+                              {item.evidence ? (
+                                <blockquote className="mt-1 border-l-2 border-hairline pl-2 text-[12px] italic text-ink-muted">
+                                  “{item.evidence}”
+                                </blockquote>
+                              ) : (
+                                <span className="mt-0.5 block text-[11px] text-ink-muted">
+                                  No supporting quote found in student answer.
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+
+                  {/* Accurate Model Answer */}
+                  <div className="mt-5 rounded-sm border border-approved/35 bg-paper p-4">
+                    <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-approved">
+                      Accurate model answer (full marks reference)
+                    </h4>
+                    <p className="text-[13px] leading-relaxed text-ink">
+                      {q.accurate_answer}
+                    </p>
+                  </div>
+
+                  {/* In-Depth Explanation */}
+                  <div className="mt-4">
+                    <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      In-depth examiner explanation
+                    </h4>
+                    <p className="text-[13px] leading-relaxed text-ink">
+                      {q.detailed_explanation}
+                    </p>
+                  </div>
+
+                  {/* Strengths & Missing */}
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="rounded-sm border border-hairline bg-paper p-3.5">
+                      <h5 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-approved">
+                        Strengths
+                      </h5>
+                      <ul className="flex flex-col gap-1.5 text-[12px] leading-snug text-ink">
+                        {q.strengths.length > 0 ? (
+                          q.strengths.map((s, idx) => (
+                            <li key={idx} className="border-l-2 border-approved pl-2">
+                              {s}
+                            </li>
+                          ))
+                        ) : (
+                          <li className="text-ink-muted">No clear strengths recorded.</li>
+                        )}
+                      </ul>
+                    </div>
+
+                    <div className="rounded-sm border border-hairline bg-paper p-3.5">
+                      <h5 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-red-pen">
+                        Missing or incorrect
+                      </h5>
+                      <ul className="flex flex-col gap-1.5 text-[12px] leading-snug text-ink">
+                        {q.missing_or_incorrect.length > 0 ? (
+                          q.missing_or_incorrect.map((m, idx) => (
+                            <li key={idx} className="border-l-2 border-red-pen pl-2">
+                              {m}
+                            </li>
+                          ))
+                        ) : (
+                          <li className="text-approved">All rubric points satisfied.</li>
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+
+                  {q.improvement_tip ? (
+                    <div className="mt-4 flex items-start gap-2 rounded-sm border border-hairline bg-paper px-3.5 py-2.5 text-[12px] text-ink">
+                      <Lightbulb size={15} className="mt-0.5 shrink-0 text-red-pen" />
+                      <span>
+                        <strong>How to score full marks:</strong> {q.improvement_tip}
+                      </span>
+                    </div>
+                  ) : null}
+                </section>
+              ))}
+            </div>
+
+            {/* Bottom Action Bar */}
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline bg-surface p-4">
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-hairline bg-paper px-4 text-[13px] font-medium text-ink hover:border-ink"
+              >
+                <ArrowClockwise size={14} /> Analyze another sheet
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-hairline bg-paper px-4 text-[13px] font-medium text-ink hover:border-ink"
+                >
+                  <Printer size={14} /> Print / PDF
+                </button>
+                <Link
+                  href="/login"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-ink px-4 text-[13px] font-medium text-surface hover:bg-red-pen"
+                >
+                  Sign in for full class grading <ArrowRight size={13} />
+                </Link>
+              </div>
+            </div>
+          </article>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -631,3 +631,70 @@ export const CalibrationSummarySchema = z.object({
 });
 export type CalibrationSummary = z.infer<typeof CalibrationSummarySchema>;
 
+// ---------------------------------------------------------------------------
+// Live Try-Demo Instant Answer Sheet Evaluation Contracts
+// ---------------------------------------------------------------------------
+
+export const InstantAnalyzeRequestSchema = z.object({
+  images: z
+    .array(
+      z.object({
+        mimeType: z.string().min(1),
+        dataBase64: z.string().min(1),
+        pageNo: z.number().int().positive(),
+      }),
+    )
+    .min(1, "Upload at least one page image or PDF")
+    .max(8, "Maximum 8 pages per instant demo scan"),
+  subject: z.string().max(100).optional(),
+  question_hint: z.string().max(600).optional(),
+  max_marks_per_question: z.number().finite().positive().max(100).optional(),
+});
+export type InstantAnalyzeRequest = z.infer<typeof InstantAnalyzeRequestSchema>;
+
+export const InstantRubricItemSchema = z.object({
+  criterion: z.string().min(1),
+  max_marks: z.number().finite().positive(),
+  awarded: z.number().finite().min(0),
+  evidence: z.string(),
+});
+
+export const InstantQuestionResultSchema = z.object({
+  question_number: z.number().int().positive(),
+  detected_topic: z.string().min(1),
+  question_summary: z.string().min(1),
+  student_transcript: z.string(),
+  legibility: z.number().finite().min(0).max(1),
+  confidence: z.number().finite().min(0).max(1),
+  page_refs: z.array(z.number().int().positive()),
+  max_marks: z.number().finite().positive(),
+  awarded_marks: z.number().finite().min(0),
+  rubric_breakdown: z.array(InstantRubricItemSchema).min(1),
+  accurate_answer: z.string().min(1),
+  detailed_explanation: z.string().min(1),
+  strengths: z.array(z.string()),
+  missing_or_incorrect: z.array(z.string()),
+  improvement_tip: z.string(),
+});
+export type InstantQuestionResult = z.infer<typeof InstantQuestionResultSchema>;
+
+export const InstantAnalysisAiOutputSchema = z.object({
+  detected_subject: z.string().min(1),
+  student_name_detected: z.string().nullable(),
+  overall_summary: z.string().min(1),
+  questions: z.array(InstantQuestionResultSchema).min(1),
+});
+export type InstantAnalysisAiOutput = z.infer<typeof InstantAnalysisAiOutputSchema>;
+
+export const InstantAnalyzeResponseSchema = InstantAnalysisAiOutputSchema.extend({
+  analysis_mode: z.enum(["gemini_live", "demo_preview"]),
+  model_used: z.string(),
+  latency_ms: z.number().int().nonnegative(),
+  total_awarded: z.number().finite().min(0),
+  total_max: z.number().finite().positive(),
+  percentage: z.number().finite().min(0).max(100),
+  flags_summary: z.array(z.string()),
+});
+export type InstantAnalyzeResponse = z.infer<typeof InstantAnalyzeResponseSchema>;
+
+

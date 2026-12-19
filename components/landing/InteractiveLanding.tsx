@@ -102,7 +102,7 @@ export function InteractiveLanding() {
 
           <div className="flex items-center gap-2.5">
             <Link
-              href="/exams"
+              href="/demo"
               className="hidden h-8 items-center rounded-[2px] border border-hairline bg-paper px-3 text-[13px] font-medium text-ink transition-colors hover:border-ink sm:inline-flex"
             >
               Try demo
@@ -144,10 +144,10 @@ export function InteractiveLanding() {
                   Faculty sign in <ArrowRight size={15} />
                 </Link>
                 <Link
-                  href="/exams"
+                  href="/demo"
                   className="inline-flex h-10 items-center gap-2 rounded-[2px] border border-hairline bg-surface px-5 text-[14px] font-medium text-ink transition-colors hover:border-ink"
                 >
-                  Explore demo exam
+                  Try live demo
                 </Link>
               </div>
 
@@ -623,10 +623,10 @@ export function InteractiveLanding() {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/exams"
+                href="/demo"
                 className="inline-flex h-10 items-center rounded-[2px] border border-hairline bg-surface px-5 text-[14px] font-medium text-ink hover:border-ink"
               >
-                Open demo workspace
+                Try live demo
               </Link>
               <Link
                 href="/login"

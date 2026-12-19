@@ -14,8 +14,10 @@ export async function middleware(request: NextRequest) {
 
   if (
     pathname === "/" ||
+    pathname === "/demo" ||
+    pathname.startsWith("/demo/") ||
+    pathname.startsWith("/api/demo/") ||
     pathname.startsWith("/_next") ||
-    pathname.startsWith("/demo") ||
     pathname.startsWith("/api/auth/") ||
     pathname === "/login" ||
     pathname === "/auth/callback" ||
