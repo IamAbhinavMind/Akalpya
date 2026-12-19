@@ -4,10 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { CaretDown, CaretRight, WarningCircle, Waves } from "@phosphor-icons/react";
+import { CaretDown, CaretRight, ShieldCheck, UploadSimple, WarningCircle, Waves } from "@phosphor-icons/react";
+import { useToast } from "@/components/providers";
 import { CompareDialog } from "@/components/review/CompareDialog";
 import { EmptyState, ErrorBanner, Skeleton } from "@/components/ui/primitives";
-import type { CalibrationSummary, Insights, SimilarityPair } from "@/lib/contracts";
+import type { CalibrationSummary, EvalMetrics, Insights, SimilarityPair } from "@/lib/contracts";
 
 function StatTile({
   label,
@@ -136,8 +137,11 @@ function QuestionBars({
 export default function InsightsPage() {
   const params = useParams<{ examId: string }>();
   const examId = params.examId;
+  const toast = useToast();
+  const csvInputRef = React.useRef<HTMLInputElement>(null);
   const [expandedTopics, setExpandedTopics] = React.useState<Set<string>>(new Set());
   const [activePair, setActivePair] = React.useState<SimilarityPair | null>(null);
+  const [csvEval, setCsvEval] = React.useState<EvalMetrics | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery<Insights>({
     queryKey: ["insights", examId],
@@ -159,6 +163,48 @@ export default function InsightsPage() {
       return res.json();
     },
   });
+
+  const { data: evalData } = useQuery<EvalMetrics>({
+    queryKey: ["eval", examId],
+    queryFn: async () => {
+      const res = await fetch(`/api/exams/${examId}/eval`);
+      if (!res.ok) throw new Error("Could not load accuracy metrics.");
+      return res.json();
+    },
+  });
+
+  const activeEval = csvEval ?? evalData ?? null;
+
+  async function handleCsvUpload(file: File | undefined) {
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const rows = lines.slice(1).map((line) => {
+        const [student = "", q = "", m = ""] = line.split(",").map((s) => s.trim());
+        return { student, question: Number(q), marks: Number(m) };
+      }).filter((r) => r.student && Number.isFinite(r.question) && Number.isFinite(r.marks));
+
+      if (rows.length === 0) {
+        toast.push("CSV had no valid rows. Expected header: student,question,marks", "error");
+        return;
+      }
+
+      const res = await fetch(`/api/exams/${examId}/eval`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error?.message ?? "CSV evaluation failed.");
+      setCsvEval(body as EvalMetrics);
+      toast.push(`Evaluated ${body.compared_count} blind teacher marks from CSV.`, "success");
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Could not parse CSV.", "error");
+    } finally {
+      if (csvInputRef.current) csvInputRef.current.value = "";
+    }
+  }
 
   function toggleTopic(topic: string) {
     setExpandedTopics((prev) => {
@@ -229,6 +275,92 @@ export default function InsightsPage() {
                 Open review
               </Link>
             </div>
+          ) : null}
+
+          {/* Dual Metric Honesty Card — AI vs Teacher MAE + Flag Recall */}
+          {activeEval ? (
+            <section className="rounded-sm border border-ink/25 bg-surface p-5">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-3">
+                <div>
+                  <div className="flex items-center gap-2 text-approved">
+                    <ShieldCheck size={16} weight="bold" />
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+                      Honest Accuracy Benchmark · Dual Metric Eval
+                    </span>
+                  </div>
+                  <h2 className="mt-0.5 font-serif text-[20px] font-medium text-ink">
+                    AI vs Teacher agreement &amp; flag recall
+                  </h2>
+                  <p className="mt-0.5 text-[12px] text-ink-muted">
+                    Source:{" "}
+                    <strong>
+                      {activeEval.source === "csv_upload"
+                        ? "Blind teacher_marks.csv upload"
+                        : "Teacher-approved scripts in this exam"}
+                    </strong>{" "}
+                    ({activeEval.compared_count} answers compared)
+                  </p>
+                </div>
+
+                <div>
+                  <input
+                    ref={csvInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="sr-only"
+                    onChange={(e) => void handleCsvUpload(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => csvInputRef.current?.click()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-hairline bg-paper px-3 text-[12px] font-medium text-ink hover:border-ink"
+                  >
+                    <UploadSimple size={13} /> Upload teacher_marks.csv
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="rounded-sm border border-hairline bg-paper p-3.5">
+                  <span className="block text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                    AI vs Teacher MAE
+                  </span>
+                  <span className="mt-1 block font-mono text-[24px] font-medium text-ink tabular-nums">
+                    ±{activeEval.mae.toFixed(2)}
+                  </span>
+                  <span className="text-[11px] text-ink-muted">marks avg difference</span>
+                </div>
+                <div className="rounded-sm border border-hairline bg-paper p-3.5">
+                  <span className="block text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                    Within ±0.5 mark
+                  </span>
+                  <span className="mt-1 block font-mono text-[24px] font-medium text-approved tabular-nums">
+                    {activeEval.within_half_pct}%
+                  </span>
+                  <span className="text-[11px] text-ink-muted">close teacher match</span>
+                </div>
+                <div className="rounded-sm border border-hairline bg-paper p-3.5">
+                  <span className="block text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                    Flag recall (diff ≥ 1)
+                  </span>
+                  <span className="mt-1 block font-mono text-[24px] font-medium text-red-pen tabular-nums">
+                    {activeEval.flag_recall_pct}%
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                    {activeEval.big_disagreements_flagged}/{activeEval.big_disagreements} misses flagged
+                  </span>
+                </div>
+                <div className="rounded-sm border border-hairline bg-paper p-3.5">
+                  <span className="block text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                    Teacher edit rate
+                  </span>
+                  <span className="mt-1 block font-mono text-[24px] font-medium text-ink tabular-nums">
+                    {activeEval.teacher_edit_rate_pct}%
+                  </span>
+                  <span className="text-[11px] text-ink-muted">marks adjusted by faculty</span>
+                </div>
+              </div>
+            </section>
           ) : null}
 
           {/* Five stat tiles including live Rubric Ripple Consistency Score */}

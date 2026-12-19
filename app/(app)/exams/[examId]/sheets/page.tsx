@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from "@phosphor-icons/react";
 import { useToast } from "@/components/providers";
+import { BulkPacketSplitter } from "@/components/sheets/BulkPacketSplitter";
 import {
   EmptyState,
   ErrorBanner,
@@ -428,6 +429,9 @@ export default function SheetsPage() {
             : `Process all${readyToProcessCount > 0 ? ` (${readyToProcessCount})` : ""}`}
         </button>
       </div>
+
+      {/* Bulk Packet Auto-Splitter (multi-student PDF → individual scripts) */}
+      <BulkPacketSplitter examId={examId} />
 
       {/* Add student bar */}
       <form

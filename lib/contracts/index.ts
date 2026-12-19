@@ -697,4 +697,70 @@ export const InstantAnalyzeResponseSchema = InstantAnalysisAiOutputSchema.extend
 });
 export type InstantAnalyzeResponse = z.infer<typeof InstantAnalyzeResponseSchema>;
 
+// ---------------------------------------------------------------------------
+// Bulk Packet Auto-Splitter Contracts (Multi-Student PDF → Student Packets)
+// ---------------------------------------------------------------------------
+
+export const PacketPageMetaSchema = z.object({
+  page_no: z.number().int().positive(),
+  is_new_student: z.boolean(),
+  detected_name: z.string().nullable(),
+  detected_roll_no: z.string().nullable(),
+  confidence: z.number().finite().min(0).max(1),
+});
+export type PacketPageMeta = z.infer<typeof PacketPageMetaSchema>;
+
+export const PacketSplitAiOutputSchema = z.object({
+  pages: z.array(PacketPageMetaSchema).min(1),
+});
+export type PacketSplitAiOutput = z.infer<typeof PacketSplitAiOutputSchema>;
+
+export const PacketGroupSchema = z.object({
+  group_id: z.string(),
+  name: z.string().min(1),
+  roll_no: z.string().min(1),
+  page_nos: z.array(z.number().int().positive()).min(1),
+  confidence: z.number().finite().min(0).max(1),
+});
+export type PacketGroup = z.infer<typeof PacketGroupSchema>;
+
+export const PacketSplitRequestSchema = z.object({
+  images: z
+    .array(
+      z.object({
+        page_no: z.number().int().positive(),
+        mimeType: z.string().min(1),
+        dataBase64: z.string().min(1),
+      }),
+    )
+    .min(1)
+    .max(30),
+  pages_per_student_hint: z.number().int().positive().max(15).optional(),
+});
+export type PacketSplitRequest = z.infer<typeof PacketSplitRequestSchema>;
+
+export const PacketSplitResponseSchema = z.object({
+  mode: z.enum(["gemini_live", "heuristic_preview"]),
+  total_pages: z.number().int().positive(),
+  groups: z.array(PacketGroupSchema).min(1),
+});
+export type PacketSplitResponse = z.infer<typeof PacketSplitResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Dual Metric Honesty Card Contracts (MAE + Flag Recall)
+// ---------------------------------------------------------------------------
+
+export const EvalMetricsSchema = z.object({
+  compared_count: z.number().int().nonnegative(),
+  mae: z.number().finite().nonnegative(),
+  within_half_pct: z.number().finite().min(0).max(100),
+  big_disagreements: z.number().int().nonnegative(),
+  big_disagreements_flagged: z.number().int().nonnegative(),
+  flag_recall_pct: z.number().finite().min(0).max(100),
+  teacher_edit_rate_pct: z.number().finite().min(0).max(100),
+  source: z.enum(["teacher_approved", "csv_upload"]),
+});
+export type EvalMetrics = z.infer<typeof EvalMetricsSchema>;
+
+
 

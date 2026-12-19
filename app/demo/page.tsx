@@ -9,10 +9,12 @@ import {
   Check,
   CircleNotch,
   Lightbulb,
+  PencilSimple,
   Printer,
   Trash,
   UploadSimple,
   WarningCircle,
+  Waves,
   X,
 } from "@phosphor-icons/react";
 import { useToast } from "@/components/providers";
@@ -143,6 +145,12 @@ export default function LiveDemoPage() {
   const [activePreviewPage, setActivePreviewPage] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
 
+  // Live split-pass edit/re-grade + inline Rubric Ripple calibration state
+  const [editingQ, setEditingQ] = React.useState<number | null>(null);
+  const [draftTranscript, setDraftTranscript] = React.useState("");
+  const [regradingQ, setRegradingQ] = React.useState<number | null>(null);
+  const [rippleCount, setRippleCount] = React.useState(0);
+
   React.useEffect(() => {
     if (!analyzing) {
       setStageIdx(0);
@@ -246,6 +254,76 @@ export default function LiveDemoPage() {
     setError(null);
     setActivePreviewPage(0);
     setZoomed(false);
+    setEditingQ(null);
+    setRippleCount(0);
+  }
+
+  function recalcResultTotals(
+    nextQuestions: InstantAnalyzeResponse["questions"],
+  ): InstantAnalyzeResponse | null {
+    if (!result) return null;
+    const totalAwarded =
+      Math.round(nextQuestions.reduce((s, q) => s + q.awarded_marks, 0) * 2) / 2;
+    const totalMax =
+      Math.round(nextQuestions.reduce((s, q) => s + q.max_marks, 0) * 2) / 2;
+    const pct = totalMax > 0 ? Math.round((totalAwarded / totalMax) * 1000) / 10 : 0;
+    return {
+      ...result,
+      questions: nextQuestions,
+      total_awarded: totalAwarded,
+      total_max: totalMax,
+      percentage: pct,
+    };
+  }
+
+  async function handleDemoRegrade(qNum: number) {
+    if (!result) return;
+    const target = result.questions.find((q) => q.question_number === qNum);
+    if (!target || !draftTranscript.trim()) return;
+    setRegradingQ(qNum);
+    try {
+      const res = await fetch("/api/demo/regrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: target,
+          edited_transcript: draftTranscript.trim(),
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error?.message ?? "Re-grade failed.");
+      const nextQuestions = result.questions.map((q) =>
+        q.question_number === qNum ? body.question : q,
+      );
+      setResult(recalcResultTotals(nextQuestions));
+      setEditingQ(null);
+      toast.push(
+        `Re-graded Q${qNum} via fast text pass (${(body.latency_ms / 1000).toFixed(1)}s).`,
+        "success",
+      );
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Re-grade failed.", "error");
+    } finally {
+      setRegradingQ(null);
+    }
+  }
+
+  function handleInlineRipple(qNum: number, rubricIdx: number, delta: number) {
+    if (!result) return;
+    const nextQuestions = result.questions.map((q) => {
+      if (q.question_number !== qNum) return q;
+      const nextRubric = q.rubric_breakdown.map((r, idx) => {
+        if (idx !== rubricIdx) return r;
+        const clamped = Math.min(r.max_marks, Math.max(0, Math.round((r.awarded + delta) * 2) / 2));
+        return { ...r, awarded: clamped };
+      });
+      const qAwarded =
+        Math.round(nextRubric.reduce((s, r) => s + r.awarded, 0) * 2) / 2;
+      return { ...q, rubric_breakdown: nextRubric, awarded_marks: qAwarded };
+    });
+    setResult(recalcResultTotals(nextQuestions));
+    setRippleCount((c) => c + 1);
+    toast.push("Rubric Ripple rule recorded — total recalculated in code.", "success");
   }
 
   async function handleAnalyze() {
@@ -772,23 +850,76 @@ export default function LiveDemoPage() {
                     />
                   </div>
 
-                  {/* Student Transcript */}
+                  {/* Student Transcript with live Fail-Loudly Edit & 2s Re-grade */}
                   <div className="mt-4">
-                    <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                      Student answer (transcribed verbatim)
-                    </h4>
-                    <div className="rounded-sm border border-hairline bg-paper p-3.5 text-[13px] leading-relaxed text-ink">
-                      {q.student_transcript
-                        ? renderTranscript(q.student_transcript)
-                        : "No written text detected for this question."}
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                        Student answer (transcribed verbatim)
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingQ === q.question_number) {
+                            setEditingQ(null);
+                          } else {
+                            setDraftTranscript(q.student_transcript);
+                            setEditingQ(q.question_number);
+                          }
+                        }}
+                        className="no-print inline-flex items-center gap-1 text-[12px] font-medium text-ink-muted hover:text-red-pen"
+                      >
+                        <PencilSimple size={12} />
+                        {editingQ === q.question_number ? "Cancel edit" : "Fix word & re-grade"}
+                      </button>
                     </div>
+                    {editingQ === q.question_number ? (
+                      <div className="flex flex-col gap-2">
+                        <textarea
+                          rows={4}
+                          value={draftTranscript}
+                          onChange={(e) => setDraftTranscript(e.target.value)}
+                          className="w-full rounded-sm border border-ink/40 bg-paper p-3 text-[13px] leading-relaxed text-ink"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-ink-muted">
+                            Runs only the fast text-grading pass — zero re-scan required.
+                          </span>
+                          <button
+                            type="button"
+                            disabled={regradingQ === q.question_number}
+                            onClick={() => void handleDemoRegrade(q.question_number)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[2px] bg-ink px-3 text-[12px] font-medium text-surface hover:bg-red-pen disabled:opacity-50"
+                          >
+                            {regradingQ === q.question_number ? (
+                              <>
+                                <CircleNotch size={12} className="animate-spin" /> Re-grading…
+                              </>
+                            ) : (
+                              "Re-grade (text only)"
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-sm border border-hairline bg-paper p-3.5 text-[13px] leading-relaxed text-ink">
+                        {q.student_transcript
+                          ? renderTranscript(q.student_transcript)
+                          : "No written text detected for this question."}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Rubric Breakdown */}
+                  {/* Rubric Breakdown with inline Rubric Ripple */}
                   <div className="mt-4">
-                    <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                      Rubric breakdown &amp; evidence
-                    </h4>
+                    <div className="mb-2 flex items-center justify-between">
+                      <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                        Rubric breakdown &amp; evidence
+                      </h4>
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wide text-red-pen">
+                        <Waves size={11} />{" "}
+                        {rippleCount > 0 ? `${rippleCount} ripple rule${rippleCount === 1 ? "" : "s"}` : "Live calibration"}
+                      </span>
+                    </div>
                     <ul className="flex flex-col gap-2">
                       {q.rubric_breakdown.map((item, idx) => {
                         const full = item.awarded >= item.max_marks;
@@ -807,9 +938,29 @@ export default function LiveDemoPage() {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-baseline justify-between gap-2">
                                 <span className="text-ink">{item.criterion}</span>
-                                <span className="shrink-0 font-mono text-[12px] font-medium text-ink tabular-nums">
-                                  {item.awarded}/{item.max_marks}
-                                </span>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    aria-label="Decrease criterion mark by 0.5"
+                                    disabled={item.awarded <= 0}
+                                    onClick={() => handleInlineRipple(q.question_number, idx, -0.5)}
+                                    className="no-print inline-flex h-5 w-5 items-center justify-center rounded-[2px] border border-hairline bg-paper font-mono text-[11px] text-ink hover:border-red-pen disabled:opacity-30"
+                                  >
+                                    −
+                                  </button>
+                                  <span className="min-w-[44px] text-center font-mono text-[12px] font-medium text-ink tabular-nums">
+                                    {item.awarded}/{item.max_marks}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label="Increase criterion mark by 0.5"
+                                    disabled={item.awarded >= item.max_marks}
+                                    onClick={() => handleInlineRipple(q.question_number, idx, 0.5)}
+                                    className="no-print inline-flex h-5 w-5 items-center justify-center rounded-[2px] border border-hairline bg-paper font-mono text-[11px] text-ink hover:border-approved disabled:opacity-30"
+                                  >
+                                    +
+                                  </button>
+                                </div>
                               </div>
                               {item.evidence ? (
                                 <blockquote className="mt-1 border-l-2 border-hairline pl-2 text-[12px] italic text-ink-muted">
