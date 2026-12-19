@@ -17,6 +17,19 @@ export async function POST(request: Request) {
 
   const apiKeyOverride = request.headers.get("x-gemini-api-key") ?? undefined;
 
+  const hasQuestionContext =
+    Boolean(data.question_images && data.question_images.length > 0) ||
+    Boolean(data.question_paper_text && data.question_paper_text.trim().length > 0);
+
+  if (!hasQuestionContext && !data.is_sample_fixture) {
+    return apiError(
+      400,
+      "missing_question_paper",
+      "Both the Question Paper and Student Answer Sheet are required to evaluate.",
+      "Upload the Question Paper PDF/image (or paste its text) alongside the Student Answer Sheet.",
+    );
+  }
+
   try {
     const result = await analyzeInstantAnswerSheet({
       studentImages: data.images.map((img) => ({

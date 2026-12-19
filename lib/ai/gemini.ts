@@ -98,26 +98,43 @@ export async function generateStructuredJson(params: {
   }
   parts.push({ text: params.prompt });
 
-  const response = await ai.models.generateContent({
-    model: params.model,
-    contents: [{ role: "user", parts }],
-    config: {
-      systemInstruction: params.systemInstruction,
-      responseMimeType: "application/json",
-      responseJsonSchema: cleanSchema,
-      temperature: 0.05,
-      abortSignal: params.abortSignal,
-    },
-  });
+  const candidateModels = Array.from(
+    new Set([params.model, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)),
+  );
 
-  const text = response.text ?? "";
-  const usage = response.usageMetadata;
+  let lastErr: unknown = null;
+  for (const modelId of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model: modelId,
+        contents: [{ role: "user", parts }],
+        config: {
+          systemInstruction: params.systemInstruction,
+          responseMimeType: "application/json",
+          responseJsonSchema: cleanSchema,
+          temperature: 0.05,
+          abortSignal: params.abortSignal,
+        },
+      });
 
-  return {
-    text,
-    inputTokens: usage?.promptTokenCount ?? null,
-    outputTokens: usage?.candidatesTokenCount ?? null,
-  };
+      const text = response.text ?? "";
+      const usage = response.usageMetadata;
+
+      return {
+        text,
+        inputTokens: usage?.promptTokenCount ?? null,
+        outputTokens: usage?.candidatesTokenCount ?? null,
+      };
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      // Only fall back to next model if the model ID isn't found/supported or unavailable
+      const isModelIssue = /\b(404|NOT_FOUND|not found|unsupported|model.*not available)\b/i.test(msg);
+      if (!isModelIssue) throw err;
+    }
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error("All configured Gemini models failed.");
 }
 
 /**

@@ -6,10 +6,12 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowClockwise,
+  CaretDown,
+  CaretRight,
   Check,
+  CheckCircle,
   CircleNotch,
   FileText,
-  Key,
   Lightbulb,
   PencilSimple,
   Printer,
@@ -36,7 +38,7 @@ import {
 import type { InstantAnalyzeResponse } from "@/lib/contracts";
 
 const MAX_DEMO_PAGES = 1000;
-const ANALYZE_BATCH_SIZE = 2; // Keeps every HTTP request well under Vercel's 4.5 MB limit
+const ANALYZE_BATCH_SIZE = 2; // Keeps every request safely under Vercel's 4.5 MB limit
 
 async function blobToCompressedBase64(
   blob: Blob,
@@ -63,51 +65,6 @@ async function blobToCompressedBase64(
   return { mimeType: "image/jpeg", dataBase64: dataUrl.split(",")[1] ?? "" };
 }
 
-async function svgUrlToPage(url: string, label: string): Promise<NormalizedPage> {
-  const res = await fetch(url);
-  const svgText = await res.text();
-  const img = new Image();
-  const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
-  const blobUrl = URL.createObjectURL(svgBlob);
-
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error(`Could not load sample sheet: ${label}`));
-    img.src = blobUrl;
-  });
-
-  const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth || 900;
-  canvas.height = img.naturalHeight || 1200;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    URL.revokeObjectURL(blobUrl);
-    throw new Error("Canvas context unavailable.");
-  }
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  URL.revokeObjectURL(blobUrl);
-
-  const jpegBlob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Could not render sample page."))),
-      "image/jpeg",
-      0.85,
-    );
-  });
-
-  return {
-    id: `sample-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    blob: jpegBlob,
-    previewUrl: URL.createObjectURL(jpegBlob),
-    width: canvas.width,
-    height: canvas.height,
-    rotation: 0,
-    sourceName: label,
-  };
-}
-
 function renderTranscript(text: string) {
   const parts = text.split(/(\[illegible\])/gi);
   return parts.map((part, idx) =>
@@ -125,7 +82,7 @@ function renderTranscript(text: string) {
 }
 
 const PROGRESS_STAGES = [
-  "Optimizing Question Paper & Student Sheet pages",
+  "Optimizing Question Paper & Student Answer Sheet pages",
   "Reading exact printed questions and verbatim handwriting",
   "Building strict rubric & verifying evidence quotes",
   "Applying IJSREM 2025 cosine similarity, key terms & 4-class scoring",
@@ -142,9 +99,7 @@ export default function LiveDemoPage() {
   const qInputRef = React.useRef<HTMLInputElement>(null);
   const sInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Server Gemini readiness check (honest status, never hides missing key)
   const [serverStatus, setServerStatus] = React.useState<DemoStatus | null>(null);
-  const [sessionApiKey, setSessionApiKey] = React.useState("");
 
   React.useEffect(() => {
     fetch("/api/demo/status")
@@ -155,25 +110,25 @@ export default function LiveDemoPage() {
       .catch(() => {});
   }, []);
 
-  const hasLiveKey = Boolean(serverStatus?.gemini_configured || sessionApiKey.trim());
-
-  // Section A: Question Paper / Answer Key (Ground Truth)
+  // REQUIRED Box 1: Question Paper
   const [questionPages, setQuestionPages] = React.useState<NormalizedPage[]>([]);
   const [questionPaperText, setQuestionPaperText] = React.useState("");
-  const [answerKeyText, setAnswerKeyText] = React.useState("");
+  const [showTextPaste, setShowTextPaste] = React.useState(false);
+  const [qDrag, setQDrag] = React.useState(false);
   const [qPrepMessage, setQPrepMessage] = React.useState<string | null>(null);
 
-  // Section B: Student Answer Sheet
+  // REQUIRED Box 2: Student Answer Sheet
   const [studentPages, setStudentPages] = React.useState<NormalizedPage[]>([]);
   const [pendingLargePdf, setPendingLargePdf] = React.useState<{
     file: File;
     numPages: number;
   } | null>(null);
+  const [sDrag, setSDrag] = React.useState(false);
   const [sPrepMessage, setSPrepMessage] = React.useState<string | null>(null);
-  const [dragActive, setDragActive] = React.useState(false);
-  const [isSampleLoaded, setIsSampleLoaded] = React.useState(false);
 
-  // Optional controls
+  // Optional collapsed settings
+  const [showOptions, setShowOptions] = React.useState(false);
+  const [answerKeyText, setAnswerKeyText] = React.useState("");
   const [subject, setSubject] = React.useState("");
   const [maxMarks, setMaxMarks] = React.useState<string>("");
   const [questionHint, setQuestionHint] = React.useState("");
@@ -200,6 +155,11 @@ export default function LiveDemoPage() {
   const [regradingQ, setRegradingQ] = React.useState<number | null>(null);
   const [rippleCount, setRippleCount] = React.useState(0);
 
+  const hasQuestionPaper =
+    questionPages.length > 0 || questionPaperText.trim().length > 0;
+  const hasStudentSheet = studentPages.length > 0 || pendingLargePdf !== null;
+  const canEvaluate = hasQuestionPaper && hasStudentSheet && !analyzing;
+
   React.useEffect(() => {
     if (!analyzing) {
       setStageIdx(0);
@@ -211,31 +171,22 @@ export default function LiveDemoPage() {
     return () => clearInterval(timer);
   }, [analyzing]);
 
-  function getAuthHeaders(): Record<string, string> {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (sessionApiKey.trim()) {
-      headers["x-gemini-api-key"] = sessionApiKey.trim();
-    }
-    return headers;
-  }
-
   async function ingestQuestionFiles(fileList: FileList | File[]) {
     const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
     try {
       setError(null);
-      setQPrepMessage("Normalizing Question Paper pages…");
+      setQPrepMessage("Loading Question Paper…");
       const normalized = await normalizeFiles(
         incoming,
         questionPages.length,
         (m) => setQPrepMessage(m),
       );
       setQuestionPages((prev) => [...prev, ...normalized.slice(0, 12 - prev.length)]);
-      setIsSampleLoaded(false);
       setResult(null);
     } catch (err) {
       toast.push(
-        err instanceof Error ? err.message : "Could not load Question Paper.",
+        err instanceof Error ? err.message : "Could not read Question Paper.",
         "error",
       );
     } finally {
@@ -247,7 +198,6 @@ export default function LiveDemoPage() {
   async function ingestStudentFiles(fileList: FileList | File[]) {
     const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
-    setIsSampleLoaded(false);
 
     if (incoming.length === 1 && incoming[0] && isPdfFile(incoming[0])) {
       try {
@@ -262,7 +212,7 @@ export default function LiveDemoPage() {
           setPendingLargePdf({ file: incoming[0], numPages: count });
           setResult(null);
           toast.push(
-            `Queued ${count} pages for automatic streaming (${Math.ceil(count / ANALYZE_BATCH_SIZE)} batches).`,
+            `Queued ${count} pages in automatic streaming batches (${Math.ceil(count / ANALYZE_BATCH_SIZE)} batches).`,
             "success",
           );
           return;
@@ -280,7 +230,7 @@ export default function LiveDemoPage() {
     try {
       setError(null);
       setPendingLargePdf(null);
-      setSPrepMessage("Normalizing Student Answer Sheet pages…");
+      setSPrepMessage("Loading Student Answer Sheet…");
       const normalized = await normalizeFiles(
         incoming,
         studentPages.length,
@@ -301,29 +251,6 @@ export default function LiveDemoPage() {
     }
   }
 
-  async function loadBuiltInSample() {
-    try {
-      setError(null);
-      setResult(null);
-      studentPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-      setSPrepMessage("Loading built-in Biology sample…");
-      const p1 = await svgUrlToPage("/demo/ananya-p1.svg", "Ananya Sharma — Page 1");
-      const p2 = await svgUrlToPage("/demo/ananya-p2.svg", "Ananya Sharma — Page 2");
-      setStudentPages([p1, p2]);
-      setQuestionPaperText(
-        "Q1 (5 marks): Explain the process of photosynthesis with the balanced equation and distinguish between the light reaction and the Calvin cycle.",
-      );
-      setSubject("Biology — Class XII");
-      setMaxMarks("5");
-      setIsSampleLoaded(true);
-      setActivePreviewPage(0);
-    } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not load sample.", "error");
-    } finally {
-      setSPrepMessage(null);
-    }
-  }
-
   async function handleRotateStudent(id: string) {
     const target = studentPages.find((p) => p.id === id);
     if (!target) return;
@@ -333,22 +260,6 @@ export default function LiveDemoPage() {
     } catch {
       toast.push("Could not rotate this page.", "error");
     }
-  }
-
-  function handleRemoveStudent(id: string) {
-    setStudentPages((prev) => {
-      const found = prev.find((p) => p.id === id);
-      if (found) URL.revokeObjectURL(found.previewUrl);
-      return prev.filter((p) => p.id !== id);
-    });
-  }
-
-  function handleRemoveQuestion(id: string) {
-    setQuestionPages((prev) => {
-      const found = prev.find((p) => p.id === id);
-      if (found) URL.revokeObjectURL(found.previewUrl);
-      return prev.filter((p) => p.id !== id);
-    });
   }
 
   function handleResetAll() {
@@ -367,7 +278,6 @@ export default function LiveDemoPage() {
     setZoomed(false);
     setEditingQ(null);
     setRippleCount(0);
-    setIsSampleLoaded(false);
   }
 
   function recalcResultTotals(
@@ -401,7 +311,7 @@ export default function LiveDemoPage() {
     try {
       const res = await fetch("/api/demo/regrade", {
         method: "POST",
-        headers: getAuthHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: target,
           edited_transcript: draftTranscript.trim(),
@@ -444,14 +354,9 @@ export default function LiveDemoPage() {
   }
 
   async function handleAnalyze() {
-    if (studentPages.length === 0 && !pendingLargePdf) {
-      toast.push("Upload the student answer sheet (PDF or photo) first.", "error");
-      return;
-    }
-
-    if (!hasLiveKey && !isSampleLoaded) {
+    if (!hasQuestionPaper || !hasStudentSheet) {
       setError(
-        "GEMINI_API_KEY is not configured yet. To guarantee zero hallucination, Parakh will never show fake dummy answers for your real uploaded sheet. Add GEMINI_API_KEY in Vercel Environment Variables — or enter your Gemini key for this session in the box above.",
+        "Both the Question Paper and the Student Answer Sheet are required at the same time before evaluation can start.",
       );
       return;
     }
@@ -466,7 +371,6 @@ export default function LiveDemoPage() {
       Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined;
 
     try {
-      // Encode Question Paper pages once (reused across every streaming batch!)
       const encodedQuestions = await Promise.all(
         questionPages.slice(0, 6).map(async (p, idx) => {
           const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob, 1100, 0.7);
@@ -516,7 +420,7 @@ export default function LiveDemoPage() {
       ) => {
         const res = await fetch("/api/demo/analyze", {
           method: "POST",
-          headers: getAuthHeaders(),
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             images: batchImages,
             question_images: encodedQuestions.length > 0 ? encodedQuestions : undefined,
@@ -526,7 +430,6 @@ export default function LiveDemoPage() {
             question_hint: questionHint.trim() || undefined,
             max_marks_per_question: maxPerQ,
             preprocessing_applied: usePreprocessing,
-            is_sample_fixture: isSampleLoaded,
           }),
         });
         const body = await res.json().catch(() => null);
@@ -602,12 +505,7 @@ export default function LiveDemoPage() {
 
       setActivePreviewPage(0);
       if (merged) {
-        toast.push(
-          (merged as InstantAnalyzeResponse).analysis_mode === "gemini_live"
-            ? "Live Gemini Vision evaluation complete."
-            : "Built-in sample fixture loaded (not live OCR).",
-          "success",
-        );
+        toast.push("Paper evaluation complete.", "success");
       }
     } catch (err) {
       setError(
@@ -634,7 +532,7 @@ export default function LiveDemoPage() {
               <span className="font-serif text-[16px] text-red-pen">परख</span>
             </Link>
             <span className="rounded-[2px] border border-red-pen/30 bg-warn px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-red-pen">
-              Live Demo
+              Live Evaluator
             </span>
           </div>
           <div className="flex items-center gap-3 text-[13px]">
@@ -651,410 +549,438 @@ export default function LiveDemoPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[780px] px-4 py-8 sm:px-6">
-        <div className="no-print mb-5 border-b border-hairline pb-5">
+      <main className="mx-auto max-w-[820px] px-4 py-8 sm:px-6">
+        <div className="no-print mb-6 border-b border-hairline pb-5">
           <Link
             href="/"
             className="mb-3 inline-flex items-center gap-1 text-[12px] text-ink-muted hover:text-ink"
           >
             <ArrowLeft size={13} /> Back to overview
           </Link>
-          <h1 className="font-serif text-[32px] font-medium leading-tight text-ink sm:text-[36px]">
-            Live AI Answer-Sheet Evaluator
+          <h1 className="font-serif text-[32px] font-medium leading-tight text-ink sm:text-[38px]">
+            Upload two files. Get teacher-grade marks.
           </h1>
-          <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
-            Upload <strong>both</strong> the Question Paper / Answer Key and the Student Answer Sheet (PDF, JPG, PNG, WebP, HEIC — up to 1,000 pages streamed). Parakh never guesses or fabricates dummy answers for your files.
+          <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
+            <strong className="text-ink">Both uploads are required together:</strong> attach the Question Paper and the Student Answer Sheet. Without both, Parakh will not evaluate — zero guessing, zero dummy answers.
           </p>
         </div>
 
-        {/* Honest AI Connection Status Bar */}
-        {!result ? (
-          <section className="no-print mb-5 rounded-sm border border-hairline bg-surface p-4">
-            {serverStatus?.gemini_configured ? (
-              <div className="flex items-center gap-2 text-[13px] text-approved">
-                <ShieldCheck size={17} weight="bold" />
-                <span>
-                  <strong>Live Gemini Vision ready</strong> ({serverStatus.vision_model}) — real uploaded sheets are graded strictly against your Question Paper.
-                </span>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-start gap-2.5 text-[13px]">
-                  <WarningCircle size={17} className="mt-0.5 shrink-0 text-red-pen" />
-                  <div>
-                    <p className="font-semibold text-red-pen">
-                      Server GEMINI_API_KEY is not configured yet
-                    </p>
-                    <p className="mt-0.5 text-ink-muted">
-                      To prevent hallucinated dummy results, Parakh now <strong>blocks fake evaluations on real uploads</strong>. Either add{" "}
-                      <code className="font-mono text-[12px] text-ink">GEMINI_API_KEY</code> in Vercel Environment Variables, or paste your Gemini key below for this browser session (never saved to any database or localStorage).
-                    </p>
-                  </div>
-                </div>
-                <label className="flex items-center gap-2">
-                  <Key size={15} className="shrink-0 text-ink-muted" />
-                  <input
-                    type="password"
-                    value={sessionApiKey}
-                    onChange={(e) => {
-                      setSessionApiKey(e.target.value);
-                      setError(null);
-                    }}
-                    placeholder="Paste Gemini API key (AIza...) for live session grading"
-                    className="h-9 flex-1 rounded-sm border border-hairline bg-paper px-3 font-mono text-[12px] text-ink"
-                  />
-                  {sessionApiKey.trim() ? (
-                    <span className="rounded-[2px] border border-approved/40 bg-paper px-2 py-1 font-mono text-[11px] font-medium text-approved">
-                      Key ready
-                    </span>
-                  ) : null}
-                </label>
-              </div>
-            )}
-          </section>
+        {/* One-time server config notice (only visible if server owner hasn't added GEMINI_API_KEY yet) */}
+        {!result && serverStatus && !serverStatus.gemini_configured ? (
+          <div
+            role="note"
+            className="no-print mb-5 flex items-start gap-2.5 rounded-sm border border-red-pen/35 bg-warn px-4 py-3 text-[13px]"
+          >
+            <WarningCircle size={17} className="mt-0.5 shrink-0 text-red-pen" />
+            <div>
+              <p className="font-semibold text-red-pen">
+                One-time owner setup required on Vercel
+              </p>
+              <p className="mt-0.5 text-ink">
+                Visitors and teachers never need an API key. Add{" "}
+                <code className="font-mono text-[12px]">GEMINI_API_KEY</code> once inside{" "}
+                <strong>Vercel → Settings → Environment Variables</strong> and redeploy — Gemini Vision then powers every evaluation automatically with zero fake fallback data.
+              </p>
+            </div>
+          </div>
         ) : null}
 
-        {/* Upload Workspace */}
+        {/* Minimal 2-Box Required Intake Form */}
         {!result ? (
           <section className="no-print flex flex-col gap-5">
-            {/* STEP A: Question Paper / Answer Key */}
-            <div className="rounded-sm border border-hairline bg-surface p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-                <div className="flex items-center gap-2">
-                  <FileText size={17} className="text-red-pen" />
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-ink">
-                      1. Question Paper &amp; Official Answer Key
-                    </h2>
-                    <p className="text-[12px] text-ink-muted">
-                      Upload the Question Paper PDF/photo or paste questions &amp; key so AI never guesses.
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <input
-                    ref={qInputRef}
-                    type="file"
-                    multiple
-                    accept="image/*,application/pdf,.heic,.heif"
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.files) void ingestQuestionFiles(e.target.files);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => qInputRef.current?.click()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-ink bg-paper px-3 text-[12px] font-medium text-ink hover:bg-ink hover:text-surface"
-                  >
-                    <UploadSimple size={13} /> Upload question PDF / image
-                  </button>
-                </div>
-              </div>
-
-              {qPrepMessage ? (
-                <p className="mb-2 text-[12px] text-ink-muted">{qPrepMessage}</p>
-              ) : null}
-
-              {questionPages.length > 0 ? (
-                <div className="mb-3 flex flex-wrap gap-2">
-                  {questionPages.map((p, idx) => (
-                    <div
-                      key={p.id}
-                      className="flex flex-col gap-1 rounded-[2px] border border-hairline bg-well p-1.5"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={p.previewUrl}
-                        alt={`Question paper page ${idx + 1}`}
-                        className="h-24 w-[72px] bg-surface object-contain"
-                      />
-                      <div className="flex items-center justify-between text-[10px] font-mono text-ink-muted">
-                        <span>QP {idx + 1}</span>
-                        <button
-                          type="button"
-                          aria-label="Remove question page"
-                          onClick={() => handleRemoveQuestion(p.id)}
-                          className="hover:text-red-pen"
-                        >
-                          <Trash size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-                    Or paste Question Paper text
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* BOX 1: QUESTION PAPER (REQUIRED) */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setQDrag(true);
+                }}
+                onDragLeave={() => setQDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setQDrag(false);
+                  if (e.dataTransfer.files?.length) {
+                    void ingestQuestionFiles(e.dataTransfer.files);
+                  }
+                }}
+                className={`flex flex-col rounded-sm border p-5 transition-colors ${
+                  qDrag
+                    ? "border-red-pen bg-warn"
+                    : hasQuestionPaper
+                      ? "border-approved/50 bg-surface"
+                      : "border-dashed border-ink/35 bg-surface"
+                }`}
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                    <FileText size={16} className="text-red-pen" />
+                    1. Question Paper
                   </span>
+                  <span
+                    className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                      hasQuestionPaper
+                        ? "border-approved/40 bg-paper text-approved"
+                        : "border-red-pen/35 bg-warn text-red-pen"
+                    }`}
+                  >
+                    {hasQuestionPaper ? "Ready" : "Required"}
+                  </span>
+                </div>
+
+                <p className="text-[12px] leading-snug text-ink-muted">
+                  PDF, JPG, PNG, WebP, or HEIC of the exact questions &amp; marks.
+                </p>
+
+                <input
+                  ref={qInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf,.heic,.heif"
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files) void ingestQuestionFiles(e.target.files);
+                  }}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => qInputRef.current?.click()}
+                  className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[2px] border border-ink bg-paper text-[13px] font-medium text-ink transition-colors hover:bg-ink hover:text-surface"
+                >
+                  <UploadSimple size={15} />
+                  {questionPages.length > 0
+                    ? `Add more QP pages (${questionPages.length})`
+                    : "Upload Question Paper"}
+                </button>
+
+                {qPrepMessage ? (
+                  <p className="mt-2 text-[12px] text-ink-muted">{qPrepMessage}</p>
+                ) : null}
+
+                {questionPages.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {questionPages.map((p, idx) => (
+                      <div
+                        key={p.id}
+                        className="flex flex-col gap-1 rounded-[2px] border border-hairline bg-well p-1"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={p.previewUrl}
+                          alt={`Question paper page ${idx + 1}`}
+                          className="h-20 w-[60px] bg-surface object-contain"
+                        />
+                        <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
+                          <span>QP {idx + 1}</span>
+                          <button
+                            type="button"
+                            aria-label="Remove question page"
+                            onClick={() =>
+                              setQuestionPages((prev) => {
+                                URL.revokeObjectURL(p.previewUrl);
+                                return prev.filter((item) => item.id !== p.id);
+                              })
+                            }
+                            className="hover:text-red-pen"
+                          >
+                            <Trash size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => setShowTextPaste((v) => !v)}
+                  className="mt-auto pt-3 text-left text-[12px] font-medium text-ink-muted hover:text-ink"
+                >
+                  {showTextPaste ? "− Hide text input" : "+ Or paste question text instead"}
+                </button>
+
+                {showTextPaste ? (
                   <textarea
                     rows={3}
                     value={questionPaperText}
                     onChange={(e) => setQuestionPaperText(e.target.value)}
-                    placeholder="e.g. Q1 (5 marks): State and derive Ohm's law..."
-                    className="rounded-sm border border-hairline bg-paper p-2.5 text-[12px] leading-relaxed text-ink"
+                    placeholder="Paste exact questions and marks (e.g. Q1 (5 marks): ...)"
+                    className="mt-2 w-full rounded-sm border border-hairline bg-paper p-2.5 text-[12px] leading-relaxed text-ink"
                   />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-                    Official Answer Key / Rubric (optional)
-                  </span>
-                  <textarea
-                    rows={3}
-                    value={answerKeyText}
-                    onChange={(e) => setAnswerKeyText(e.target.value)}
-                    placeholder="Paste expected points, formulas, or mark split..."
-                    className="rounded-sm border border-hairline bg-paper p-2.5 text-[12px] leading-relaxed text-ink"
-                  />
-                </label>
+                ) : null}
               </div>
-            </div>
 
-            {/* STEP B: Student Answer Sheet */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragActive(true);
-              }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragActive(false);
-                if (e.dataTransfer.files?.length) {
-                  void ingestStudentFiles(e.dataTransfer.files);
-                }
-              }}
-              className={`rounded-sm border border-dashed p-6 text-center transition-colors ${
-                dragActive
-                  ? "border-red-pen bg-warn"
-                  : "border-ink/35 bg-surface hover:border-ink"
-              }`}
-            >
-              <UploadSimple size={28} className="mx-auto text-red-pen" />
-              <h2 className="mt-2.5 font-serif text-[22px] font-medium text-ink">
-                2. Upload Student Answer Sheet
-              </h2>
-              <p className="mx-auto mt-1 max-w-md text-[13px] text-ink-muted">
-                Supports <strong>PDF, JPG, PNG, WebP, HEIC</strong> — up to <strong>{MAX_DEMO_PAGES} pages per PDF</strong> via automatic streaming batches using the <strong>IJSREM (Feb 2025)</strong> framework.
-              </p>
-
-              <input
-                ref={sInputRef}
-                type="file"
-                multiple
-                accept="image/*,application/pdf,.heic,.heif"
-                capture="environment"
-                className="sr-only"
-                onChange={(e) => {
-                  if (e.target.files) void ingestStudentFiles(e.target.files);
+              {/* BOX 2: STUDENT ANSWER SHEET (REQUIRED) */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setSDrag(true);
                 }}
-              />
+                onDragLeave={() => setSDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setSDrag(false);
+                  if (e.dataTransfer.files?.length) {
+                    void ingestStudentFiles(e.dataTransfer.files);
+                  }
+                }}
+                className={`flex flex-col rounded-sm border p-5 transition-colors ${
+                  sDrag
+                    ? "border-red-pen bg-warn"
+                    : hasStudentSheet
+                      ? "border-approved/50 bg-surface"
+                      : "border-dashed border-ink/35 bg-surface"
+                }`}
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                    <UploadSimple size={16} className="text-red-pen" />
+                    2. Student Answer Sheet
+                  </span>
+                  <span
+                    className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                      hasStudentSheet
+                        ? "border-approved/40 bg-paper text-approved"
+                        : "border-red-pen/35 bg-warn text-red-pen"
+                    }`}
+                  >
+                    {hasStudentSheet ? "Ready" : "Required"}
+                  </span>
+                </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <p className="text-[12px] leading-snug text-ink-muted">
+                  PDF, JPG, PNG, WebP, or HEIC — supports up to{" "}
+                  <strong>{MAX_DEMO_PAGES} pages</strong> streamed automatically.
+                </p>
+
+                <input
+                  ref={sInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf,.heic,.heif"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files) void ingestStudentFiles(e.target.files);
+                  }}
+                />
+
                 <button
                   type="button"
                   onClick={() => sInputRef.current?.click()}
-                  className="inline-flex h-10 items-center gap-2 rounded-[2px] bg-ink px-5 text-[13px] font-medium text-surface hover:bg-red-pen"
+                  className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[2px] bg-ink text-[13px] font-medium text-surface transition-colors hover:bg-red-pen"
                 >
-                  <UploadSimple size={15} /> Choose Answer Sheet PDF / Photos
+                  <UploadSimple size={15} />
+                  {hasStudentSheet
+                    ? pendingLargePdf
+                      ? `Replace PDF (${pendingLargePdf.numPages}p queued)`
+                      : `Add more answer pages (${studentPages.length})`
+                    : "Upload Answer Sheet"}
                 </button>
-              </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-hairline pt-3 text-[12px] text-ink-muted">
-                <span>Want to inspect the UI layout first?</span>
-                <button
-                  type="button"
-                  onClick={() => void loadBuiltInSample()}
-                  className="rounded-[2px] border border-hairline bg-paper px-2.5 py-1 font-medium text-ink hover:border-red-pen hover:text-red-pen"
-                >
-                  Load built-in Biology sample fixture
-                </button>
+                {sPrepMessage ? (
+                  <p className="mt-2 text-[12px] text-ink-muted">{sPrepMessage}</p>
+                ) : null}
+
+                {pendingLargePdf ? (
+                  <div className="mt-3 flex items-center justify-between rounded-[2px] border border-hairline bg-paper px-3 py-2 text-[12px]">
+                    <span className="truncate font-medium text-ink">
+                      {pendingLargePdf.file.name}{" "}
+                      <span className="font-mono text-ink-muted tabular-nums">
+                        ({pendingLargePdf.numPages}p)
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPendingLargePdf(null)}
+                      className="ml-2 text-red-pen hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : studentPages.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {studentPages.map((p, idx) => (
+                      <div
+                        key={p.id}
+                        className="flex flex-col gap-1 rounded-[2px] border border-hairline bg-well p-1"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={p.previewUrl}
+                          alt={`Student page ${idx + 1}`}
+                          className="h-20 w-[60px] bg-surface object-contain"
+                        />
+                        <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
+                          <span>p.{idx + 1}</span>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              aria-label="Rotate page"
+                              onClick={() => void handleRotateStudent(p.id)}
+                              className="hover:text-ink"
+                            >
+                              <ArrowClockwise size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Remove page"
+                              onClick={() =>
+                                setStudentPages((prev) => {
+                                  URL.revokeObjectURL(p.previewUrl);
+                                  return prev.filter((item) => item.id !== p.id);
+                                })
+                              }
+                              className="hover:text-red-pen"
+                            >
+                              <Trash size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
 
-            {sPrepMessage ? (
-              <p aria-live="polite" className="text-[13px] text-ink-muted">
-                {sPrepMessage}
-              </p>
-            ) : null}
+            {/* Collapsible Optional Settings */}
+            <div className="rounded-sm border border-hairline bg-surface">
+              <button
+                type="button"
+                onClick={() => setShowOptions((v) => !v)}
+                className="flex w-full items-center justify-between px-4 py-2.5 text-[12px] font-medium text-ink-muted hover:text-ink"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {showOptions ? <CaretDown size={13} /> : <CaretRight size={13} />}
+                  Optional settings (answer key, subject, marks, scan enhance)
+                </span>
+                <span className="font-mono text-[11px]">
+                  {usePreprocessing ? "IJSREM pre-processing ON" : "Standard"}
+                </span>
+              </button>
 
-            {studentPages.length > 0 ? (
-              <div className="rounded-sm border border-hairline bg-surface p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="font-mono text-[12px] font-medium text-ink tabular-nums">
-                    {studentPages.length} student page{studentPages.length === 1 ? "" : "s"} queued
-                    {isSampleLoaded ? " (built-in sample fixture)" : ""}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      studentPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-                      setStudentPages([]);
-                      setIsSampleLoaded(false);
-                    }}
-                    className="text-[12px] text-ink-muted hover:text-red-pen"
-                  >
-                    Clear pages
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {studentPages.map((p, idx) => (
-                    <div
-                      key={p.id}
-                      className="flex flex-col gap-1.5 rounded-[2px] border border-hairline bg-well p-2"
+              {showOptions ? (
+                <div className="grid grid-cols-1 gap-3 border-t border-hairline p-4 sm:grid-cols-12">
+                  <label className="flex flex-col gap-1 sm:col-span-12">
+                    <span className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                      Official Answer Key / Rubric (optional)
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={answerKeyText}
+                      onChange={(e) => setAnswerKeyText(e.target.value)}
+                      placeholder="Paste expected points, formulas, or mark split..."
+                      className="rounded-sm border border-hairline bg-paper p-2.5 text-[12px] text-ink"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 sm:col-span-5">
+                    <span className="text-[12px] font-medium text-ink-muted">Subject</span>
+                    <input
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Auto-detect from sheet"
+                      className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 sm:col-span-3">
+                    <span className="text-[12px] font-medium text-ink-muted">Marks / question</span>
+                    <select
+                      value={maxMarks}
+                      onChange={(e) => setMaxMarks(e.target.value)}
+                      className="h-9 rounded-sm border border-hairline bg-paper px-2 font-mono text-[13px] text-ink tabular-nums"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={p.previewUrl}
-                        alt={`Student page ${idx + 1}`}
-                        className="aspect-[3/4] w-full border border-hairline bg-surface object-contain"
-                      />
-                      <div className="flex items-center justify-between text-ink-muted">
-                        <span className="font-mono text-[11px] font-medium text-ink tabular-nums">
-                          Page {idx + 1}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label="Rotate page 90 degrees"
-                            onClick={() => void handleRotateStudent(p.id)}
-                            className="p-0.5 hover:text-ink"
-                          >
-                            <ArrowClockwise size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Remove page"
-                            onClick={() => handleRemoveStudent(p.id)}
-                            className="p-0.5 hover:text-red-pen"
-                          >
-                            <Trash size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                      <option value="">From Question Paper</option>
+                      <option value="5">5 marks</option>
+                      <option value="10">10 marks</option>
+                      <option value="15">15 marks</option>
+                      <option value="20">20 marks</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 sm:col-span-4">
+                    <span className="text-[12px] font-medium text-ink-muted">Strictness note</span>
+                    <input
+                      value={questionHint}
+                      onChange={(e) => setQuestionHint(e.target.value)}
+                      placeholder="e.g. Deduct 0.5 for missing units"
+                      className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-[12px] text-ink sm:col-span-12">
+                    <input
+                      type="checkbox"
+                      checked={usePreprocessing}
+                      onChange={(e) => setUsePreprocessing(e.target.checked)}
+                      className="accent-[#b3261e]"
+                    />
+                    <span>
+                      <strong>IJSREM Pre-processing:</strong> Grayscale luminance, shadow thresholding &amp; soft binarization before OCR
+                    </span>
+                  </label>
                 </div>
-              </div>
-            ) : null}
-
-            {pendingLargePdf ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-ink/30 bg-surface px-4 py-3 text-[13px]">
-                <div>
-                  <p className="font-semibold text-ink">
-                    Large PDF queued: {pendingLargePdf.file.name}
-                  </p>
-                  <p className="font-mono text-[12px] text-ink-muted tabular-nums">
-                    {pendingLargePdf.numPages} pages · {Math.ceil(pendingLargePdf.numPages / ANALYZE_BATCH_SIZE)} streaming batches
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPendingLargePdf(null)}
-                  className="text-[12px] text-red-pen hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : null}
-
-            {/* Grading Parameters */}
-            <div className="grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-surface p-4 sm:grid-cols-12">
-              <label className="flex flex-col gap-1 sm:col-span-5">
-                <span className="text-[12px] font-medium text-ink-muted">
-                  Subject <span className="font-normal">(auto-detected if blank)</span>
-                </span>
-                <input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="e.g. Physics, Mathematics, DBMS"
-                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1 sm:col-span-3">
-                <span className="text-[12px] font-medium text-ink-muted">
-                  Default max marks
-                </span>
-                <select
-                  value={maxMarks}
-                  onChange={(e) => setMaxMarks(e.target.value)}
-                  className="h-9 rounded-sm border border-hairline bg-paper px-2.5 font-mono text-[13px] text-ink tabular-nums"
-                >
-                  <option value="">From Question Paper</option>
-                  <option value="5">5 marks</option>
-                  <option value="10">10 marks</option>
-                  <option value="15">15 marks</option>
-                  <option value="20">20 marks</option>
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 sm:col-span-4">
-                <span className="text-[12px] font-medium text-ink-muted">
-                  Examiner strictness note
-                </span>
-                <input
-                  value={questionHint}
-                  onChange={(e) => setQuestionHint(e.target.value)}
-                  placeholder="e.g. Deduct 0.5 for missing units"
-                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
-                />
-              </label>
-
-              <label className="flex items-center gap-2 border-t border-hairline pt-2.5 text-[12px] text-ink sm:col-span-12">
-                <input
-                  type="checkbox"
-                  checked={usePreprocessing}
-                  onChange={(e) => setUsePreprocessing(e.target.checked)}
-                  className="accent-[#b3261e]"
-                />
-                <span>
-                  <strong>IJSREM Pre-processing (Section III.A):</strong> Grayscale luminance, adaptive shadow thresholding &amp; soft binarization before OCR
-                </span>
-              </label>
+              ) : null}
             </div>
 
             {error ? (
               <ErrorBanner
-                title="Evaluation stopped (zero hallucination guard)"
+                title="Cannot evaluate yet"
                 message={error}
-                hint="Parakh refuses to generate dummy marks for your real uploaded sheet."
-                onRetry={hasLiveKey || isSampleLoaded ? () => void handleAnalyze() : undefined}
+                onRetry={canEvaluate ? () => void handleAnalyze() : undefined}
               />
             ) : null}
 
-            <button
-              type="button"
-              onClick={() => void handleAnalyze()}
-              disabled={(studentPages.length === 0 && !pendingLargePdf) || analyzing}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[2px] bg-ink text-[15px] font-medium text-surface transition-colors hover:bg-red-pen disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {analyzing ? (
-                <>
-                  <CircleNotch size={18} className="animate-spin" />
-                  {batchProgress
-                    ? `Evaluating pages ${batchProgress.donePages}/${batchProgress.totalPages} (Batch ${batchProgress.batchNo}/${batchProgress.totalBatches})…`
-                    : "Evaluating against Question Paper…"}
-                </>
-              ) : (
-                <>
-                  Evaluate{" "}
-                  {pendingLargePdf
-                    ? `${pendingLargePdf.numPages} pages (streamed)`
-                    : `${studentPages.length} student page${studentPages.length === 1 ? "" : "s"}`}
-                  {questionPages.length > 0 || questionPaperText.trim()
-                    ? " against Question Paper"
-                    : ""}
-                  <ArrowRight size={16} />
-                </>
-              )}
-            </button>
+            {/* Readiness checklist + Single Bold CTA */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-center gap-4 text-[12px]">
+                <span
+                  className={`inline-flex items-center gap-1.5 font-medium ${
+                    hasQuestionPaper ? "text-approved" : "text-ink-muted"
+                  }`}
+                >
+                  {hasQuestionPaper ? (
+                    <CheckCircle size={15} weight="fill" />
+                  ) : (
+                    <span className="h-3.5 w-3.5 rounded-full border border-ink-muted" />
+                  )}
+                  Question Paper {hasQuestionPaper ? "ready" : "required"}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 font-medium ${
+                    hasStudentSheet ? "text-approved" : "text-ink-muted"
+                  }`}
+                >
+                  {hasStudentSheet ? (
+                    <CheckCircle size={15} weight="fill" />
+                  ) : (
+                    <span className="h-3.5 w-3.5 rounded-full border border-ink-muted" />
+                  )}
+                  Student Answer Sheet {hasStudentSheet ? "ready" : "required"}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleAnalyze()}
+                disabled={!canEvaluate}
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[2px] bg-ink text-[15px] font-medium text-surface transition-colors hover:bg-red-pen disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {analyzing ? (
+                  <>
+                    <CircleNotch size={18} className="animate-spin" />
+                    {batchProgress
+                      ? `Evaluating pages ${batchProgress.donePages}/${batchProgress.totalPages} (Batch ${batchProgress.batchNo}/${batchProgress.totalBatches})…`
+                      : "Evaluating against Question Paper…"}
+                  </>
+                ) : (
+                  <>
+                    {hasQuestionPaper && hasStudentSheet
+                      ? "Evaluate Paper Now"
+                      : "Upload both Question Paper & Answer Sheet to evaluate"}
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+            </div>
 
             {analyzing ? (
               <div
@@ -1062,7 +988,7 @@ export default function LiveDemoPage() {
                 className="rounded-sm border border-hairline bg-surface p-5"
               >
                 <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-red-pen">
-                  Ground-truth evaluation pipeline running
+                  Ground-truth Gemini Vision pipeline running
                 </p>
                 <ul className="flex flex-col gap-2.5 text-[13px]">
                   {PROGRESS_STAGES.map((label, idx) => {
@@ -1096,31 +1022,14 @@ export default function LiveDemoPage() {
             ) : null}
           </section>
         ) : (
-          /* RESULT VIEW */
+          /* PORTRAIT GRADED RESULT SHEET */
           <article className="print-sheet flex flex-col gap-6">
-            <div
-              className={`no-print flex flex-wrap items-center justify-between gap-3 rounded-sm border px-4 py-2.5 text-[13px] ${
-                result.analysis_mode === "gemini_live"
-                  ? "border-approved/40 bg-surface text-approved"
-                  : "border-red-pen/30 bg-warn text-ink"
-              }`}
-            >
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-sm border border-approved/40 bg-surface px-4 py-2.5 text-[13px] text-approved">
               <span className="flex items-center gap-2">
-                {result.analysis_mode === "gemini_live" ? (
-                  <>
-                    <Check size={15} weight="bold" />
-                    <strong>Live Gemini Vision OCR &amp; Grading</strong> ·{" "}
-                    <span className="font-mono text-[12px]">{result.model_used}</span>
-                    {result.question_paper_used ? " · Grounded to Question Paper" : ""}
-                  </>
-                ) : (
-                  <>
-                    <WarningCircle size={15} className="shrink-0 text-red-pen" />
-                    <span>
-                      <strong>Built-in sample fixture</strong> (only shown for the sample button without a Gemini key).
-                    </span>
-                  </>
-                )}
+                <ShieldCheck size={16} weight="bold" />
+                <strong>Live Gemini Vision Evaluation</strong> ·{" "}
+                <span className="font-mono text-[12px]">{result.model_used}</span>
+                {result.question_paper_used ? " · Checked against Question Paper" : ""}
               </span>
               <span className="font-mono text-[11px] text-ink-muted tabular-nums">
                 {(result.latency_ms / 1000).toFixed(1)}s
@@ -1332,7 +1241,7 @@ export default function LiveDemoPage() {
                         />
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] text-ink-muted">
-                            Runs only the fast text-grading pass — zero re-scan required.
+                            Re-runs only the fast text-grading pass.
                           </span>
                           <button
                             type="button"
@@ -1422,7 +1331,7 @@ export default function LiveDemoPage() {
                     </ul>
                   </div>
 
-                  {/* Matched / Missing Keywords */}
+                  {/* Keywords */}
                   {q.matched_keywords.length > 0 || q.missing_keywords.length > 0 ? (
                     <div className="mt-4 grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-paper p-3.5 sm:grid-cols-2">
                       <div>
@@ -1470,7 +1379,7 @@ export default function LiveDemoPage() {
                     <p className="text-[13px] leading-relaxed text-ink">{q.accurate_answer}</p>
                   </div>
 
-                  {/* Examiner Explanation */}
+                  {/* Explanation */}
                   <div className="mt-4">
                     <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                       In-depth examiner explanation
@@ -1478,7 +1387,6 @@ export default function LiveDemoPage() {
                     <p className="text-[13px] leading-relaxed text-ink">{q.detailed_explanation}</p>
                   </div>
 
-                  {/* Strengths & Missing */}
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="rounded-sm border border-hairline bg-paper p-3.5">
                       <h5 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-approved">
