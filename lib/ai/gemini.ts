@@ -8,6 +8,10 @@ export interface InlineImagePart {
   dataBase64: string;
 }
 
+export type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
 export interface GeminiJsonResult {
   text: string;
   inputTokens: number | null;
@@ -15,20 +19,51 @@ export interface GeminiJsonResult {
 }
 
 let cachedClient: GoogleGenAI | null = null;
+let cachedKey = "";
 
-function getClient(): GoogleGenAI {
-  if (!config.gemini.apiKey) {
+export function getGeminiApiKey(override?: string): string {
+  const trimmedOverride = override?.trim();
+  if (trimmedOverride) return trimmedOverride;
+  return config.gemini.apiKey.trim();
+}
+
+function getClient(apiKeyOverride?: string): GoogleGenAI {
+  const key = getGeminiApiKey(apiKeyOverride);
+  if (!key) {
     throw new Error("GEMINI_API_KEY is not configured");
   }
-  if (!cachedClient) {
-    cachedClient = new GoogleGenAI({ apiKey: config.gemini.apiKey });
+  if (apiKeyOverride?.trim()) {
+    // Ephemeral per-request client; never cache user-supplied keys
+    return new GoogleGenAI({ apiKey: key });
+  }
+  if (!cachedClient || cachedKey !== key) {
+    cachedClient = new GoogleGenAI({ apiKey: key });
+    cachedKey = key;
   }
   return cachedClient;
 }
 
+function sanitizeJsonSchema(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(sanitizeJsonSchema);
+  }
+  if (node && typeof node === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      if (k === "$schema" || k === "additionalProperties" || k === "default") {
+        continue;
+      }
+      out[k] = sanitizeJsonSchema(v);
+    }
+    return out;
+  }
+  return node;
+}
+
 /**
  * Generates structured JSON using @google/genai `responseJsonSchema`
- * derived directly from the zod contract (per current Gemini structured-output docs).
+ * derived directly from the zod contract. Supports both raw `images` and
+ * explicitly labeled `contentParts` (e.g. Question Paper vs Student Sheet).
  */
 export async function generateStructuredJson(params: {
   model: string;
@@ -36,22 +71,22 @@ export async function generateStructuredJson(params: {
   prompt: string;
   schema: z.ZodTypeAny;
   images?: InlineImagePart[];
+  contentParts?: GeminiContentPart[];
+  apiKeyOverride?: string;
   abortSignal?: AbortSignal;
 }): Promise<GeminiJsonResult> {
-  const ai = getClient();
+  const ai = getClient(params.apiKeyOverride);
   const rawSchema = zodToJsonSchema(params.schema, {
     target: "jsonSchema7",
     $refStrategy: "none",
   });
-  // Remove top-level $schema key so Gemini accepts the JSON schema cleanly
-  const cleanSchema: Record<string, unknown> = { ...(rawSchema as Record<string, unknown>) };
-  delete cleanSchema.$schema;
+  const cleanSchema = sanitizeJsonSchema(rawSchema) as Record<string, unknown>;
 
-  const parts: Array<
-    { text: string } | { inlineData: { mimeType: string; data: string } }
-  > = [];
+  const parts: GeminiContentPart[] = [];
 
-  if (params.images && params.images.length > 0) {
+  if (params.contentParts && params.contentParts.length > 0) {
+    parts.push(...params.contentParts);
+  } else if (params.images && params.images.length > 0) {
     for (const img of params.images) {
       parts.push({
         inlineData: {
@@ -70,7 +105,7 @@ export async function generateStructuredJson(params: {
       systemInstruction: params.systemInstruction,
       responseMimeType: "application/json",
       responseJsonSchema: cleanSchema,
-      temperature: 0.1,
+      temperature: 0.05,
       abortSignal: params.abortSignal,
     },
   });
@@ -89,9 +124,12 @@ export async function generateStructuredJson(params: {
  * Generates embeddings using `gemini-embedding-001` with configurable
  * outputDimensionality (default 768 per PRD §6.3).
  */
-export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
+export async function generateEmbeddings(
+  texts: string[],
+  apiKeyOverride?: string,
+): Promise<number[][]> {
   if (texts.length === 0) return [];
-  const ai = getClient();
+  const ai = getClient(apiKeyOverride);
 
   const response = await ai.models.embedContent({
     model: config.gemini.embedModel,

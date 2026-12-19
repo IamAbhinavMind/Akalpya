@@ -653,12 +653,25 @@ export const InstantAnalyzeRequestSchema = z.object({
         pageNo: z.number().int().positive(),
       }),
     )
-    .min(1, "Upload at least one page image or PDF")
+    .min(1, "Upload at least one student answer sheet page")
     .max(100, "Send up to 100 pages per batch (larger PDFs stream in automatic batches)"),
+  question_images: z
+    .array(
+      z.object({
+        mimeType: z.string().min(1),
+        dataBase64: z.string().min(1),
+        pageNo: z.number().int().positive(),
+      }),
+    )
+    .max(50, "Up to 50 question paper pages per request")
+    .optional(),
+  question_paper_text: z.string().max(12000).optional(),
+  answer_key_text: z.string().max(12000).optional(),
   subject: z.string().max(100).optional(),
   question_hint: z.string().max(600).optional(),
   max_marks_per_question: z.number().finite().positive().max(100).optional(),
   preprocessing_applied: z.boolean().optional(),
+  is_sample_fixture: z.boolean().optional(),
 });
 export type InstantAnalyzeRequest = z.infer<typeof InstantAnalyzeRequestSchema>;
 
@@ -680,11 +693,11 @@ export const InstantQuestionResultSchema = z.object({
   max_marks: z.number().finite().positive(),
   awarded_marks: z.number().finite().min(0),
   // IJSREM 2025 framework evaluation fields
-  answer_class: AnswerClassSchema.default("Partial Answer"),
-  semantic_similarity_pct: z.number().finite().min(0).max(100).default(70),
-  matched_keywords: z.array(z.string()).default([]),
-  missing_keywords: z.array(z.string()).default([]),
-  token_count: z.number().int().nonnegative().default(0),
+  answer_class: AnswerClassSchema,
+  semantic_similarity_pct: z.number().finite().min(0).max(100),
+  matched_keywords: z.array(z.string()),
+  missing_keywords: z.array(z.string()),
+  token_count: z.number().int().nonnegative(),
   rubric_breakdown: z.array(InstantRubricItemSchema).min(1),
   accurate_answer: z.string().min(1),
   detailed_explanation: z.string().min(1),
@@ -697,28 +710,28 @@ export type InstantQuestionResult = z.infer<typeof InstantQuestionResultSchema>;
 export const InstantAnalysisAiOutputSchema = z.object({
   detected_subject: z.string().min(1),
   student_name_detected: z.string().nullable(),
+  student_roll_detected: z.string().nullable(),
+  question_paper_used: z.boolean(),
   overall_summary: z.string().min(1),
   questions: z.array(InstantQuestionResultSchema).min(1),
 });
 export type InstantAnalysisAiOutput = z.infer<typeof InstantAnalysisAiOutputSchema>;
 
 export const InstantAnalyzeResponseSchema = InstantAnalysisAiOutputSchema.extend({
-  analysis_mode: z.enum(["gemini_live", "demo_preview"]),
+  analysis_mode: z.enum(["gemini_live", "sample_fixture"]),
   model_used: z.string(),
   latency_ms: z.number().int().nonnegative(),
   total_awarded: z.number().finite().min(0),
   total_max: z.number().finite().positive(),
   percentage: z.number().finite().min(0).max(100),
   flags_summary: z.array(z.string()),
-  preprocessing_applied: z.boolean().default(false),
-  class_counts: z
-    .object({
-      correct: z.number().int().nonnegative(),
-      partial: z.number().int().nonnegative(),
-      incorrect: z.number().int().nonnegative(),
-      unanswered: z.number().int().nonnegative(),
-    })
-    .optional(),
+  preprocessing_applied: z.boolean(),
+  class_counts: z.object({
+    correct: z.number().int().nonnegative(),
+    partial: z.number().int().nonnegative(),
+    incorrect: z.number().int().nonnegative(),
+    unanswered: z.number().int().nonnegative(),
+  }),
 });
 export type InstantAnalyzeResponse = z.infer<typeof InstantAnalyzeResponseSchema>;
 

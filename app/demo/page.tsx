@@ -8,9 +8,12 @@ import {
   ArrowClockwise,
   Check,
   CircleNotch,
+  FileText,
+  Key,
   Lightbulb,
   PencilSimple,
   Printer,
+  ShieldCheck,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -33,14 +36,14 @@ import {
 import type { InstantAnalyzeResponse } from "@/lib/contracts";
 
 const MAX_DEMO_PAGES = 1000;
-const ANALYZE_BATCH_SIZE = 2; // Keeps every HTTP request well under Vercel's 4.5 MB body limit
+const ANALYZE_BATCH_SIZE = 2; // Keeps every HTTP request well under Vercel's 4.5 MB limit
 
-async function blobToCompressedBase64(blob: Blob): Promise<{
-  mimeType: string;
-  dataBase64: string;
-}> {
+async function blobToCompressedBase64(
+  blob: Blob,
+  maxDim = 1350,
+  quality = 0.76,
+): Promise<{ mimeType: string; dataBase64: string }> {
   const bitmap = await createImageBitmap(blob);
-  const maxDim = 1400;
   const longest = Math.max(bitmap.width, bitmap.height);
   const scale = longest > maxDim ? maxDim / longest : 1;
   const w = Math.max(1, Math.round(bitmap.width * scale));
@@ -56,9 +59,8 @@ async function blobToCompressedBase64(blob: Blob): Promise<{
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
 
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
-  const base64 = dataUrl.split(",")[1] ?? "";
-  return { mimeType: "image/jpeg", dataBase64: base64 };
+  const dataUrl = canvas.toDataURL("image/jpeg", quality);
+  return { mimeType: "image/jpeg", dataBase64: dataUrl.split(",")[1] ?? "" };
 }
 
 async function svgUrlToPage(url: string, label: string): Promise<NormalizedPage> {
@@ -123,25 +125,61 @@ function renderTranscript(text: string) {
 }
 
 const PROGRESS_STAGES = [
-  "Optimizing portrait page images for vision analysis",
-  "Reading handwriting verbatim (marking unclear words [illegible])",
-  "Building ideal model answer & criterion rubric",
-  "Scoring evidence quotes & calculating marks deterministically",
+  "Optimizing Question Paper & Student Sheet pages",
+  "Reading exact printed questions and verbatim handwriting",
+  "Building strict rubric & verifying evidence quotes",
+  "Applying IJSREM 2025 cosine similarity, key terms & 4-class scoring",
 ];
+
+interface DemoStatus {
+  gemini_configured: boolean;
+  vision_model: string;
+  text_model: string;
+}
 
 export default function LiveDemoPage() {
   const toast = useToast();
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const qInputRef = React.useRef<HTMLInputElement>(null);
+  const sInputRef = React.useRef<HTMLInputElement>(null);
 
-  const [pages, setPages] = React.useState<NormalizedPage[]>([]);
-  const [prepMessage, setPrepMessage] = React.useState<string | null>(null);
+  // Server Gemini readiness check (honest status, never hides missing key)
+  const [serverStatus, setServerStatus] = React.useState<DemoStatus | null>(null);
+  const [sessionApiKey, setSessionApiKey] = React.useState("");
+
+  React.useEffect(() => {
+    fetch("/api/demo/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: DemoStatus | null) => {
+        if (d) setServerStatus(d);
+      })
+      .catch(() => {});
+  }, []);
+
+  const hasLiveKey = Boolean(serverStatus?.gemini_configured || sessionApiKey.trim());
+
+  // Section A: Question Paper / Answer Key (Ground Truth)
+  const [questionPages, setQuestionPages] = React.useState<NormalizedPage[]>([]);
+  const [questionPaperText, setQuestionPaperText] = React.useState("");
+  const [answerKeyText, setAnswerKeyText] = React.useState("");
+  const [qPrepMessage, setQPrepMessage] = React.useState<string | null>(null);
+
+  // Section B: Student Answer Sheet
+  const [studentPages, setStudentPages] = React.useState<NormalizedPage[]>([]);
+  const [pendingLargePdf, setPendingLargePdf] = React.useState<{
+    file: File;
+    numPages: number;
+  } | null>(null);
+  const [sPrepMessage, setSPrepMessage] = React.useState<string | null>(null);
   const [dragActive, setDragActive] = React.useState(false);
+  const [isSampleLoaded, setIsSampleLoaded] = React.useState(false);
 
+  // Optional controls
   const [subject, setSubject] = React.useState("");
-  const [maxMarks, setMaxMarks] = React.useState<string>("5");
+  const [maxMarks, setMaxMarks] = React.useState<string>("");
   const [questionHint, setQuestionHint] = React.useState("");
   const [usePreprocessing, setUsePreprocessing] = React.useState(true);
 
+  // Execution & Results
   const [analyzing, setAnalyzing] = React.useState(false);
   const [stageIdx, setStageIdx] = React.useState(0);
   const [batchProgress, setBatchProgress] = React.useState<{
@@ -155,12 +193,8 @@ export default function LiveDemoPage() {
   const [result, setResult] = React.useState<InstantAnalyzeResponse | null>(null);
   const [activePreviewPage, setActivePreviewPage] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
-  const [pendingLargePdf, setPendingLargePdf] = React.useState<{
-    file: File;
-    numPages: number;
-  } | null>(null);
 
-  // Live split-pass edit/re-grade + inline Rubric Ripple calibration state
+  // Inline Edit & Re-grade + Rubric Ripple
   const [editingQ, setEditingQ] = React.useState<number | null>(null);
   const [draftTranscript, setDraftTranscript] = React.useState("");
   const [regradingQ, setRegradingQ] = React.useState<number | null>(null);
@@ -173,56 +207,87 @@ export default function LiveDemoPage() {
     }
     const timer = setInterval(() => {
       setStageIdx((prev) => Math.min(PROGRESS_STAGES.length - 1, prev + 1));
-    }, 2200);
+    }, 2400);
     return () => clearInterval(timer);
   }, [analyzing]);
 
-  async function ingestFiles(fileList: FileList | File[]) {
+  function getAuthHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (sessionApiKey.trim()) {
+      headers["x-gemini-api-key"] = sessionApiKey.trim();
+    }
+    return headers;
+  }
+
+  async function ingestQuestionFiles(fileList: FileList | File[]) {
     const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
+    try {
+      setError(null);
+      setQPrepMessage("Normalizing Question Paper pages…");
+      const normalized = await normalizeFiles(
+        incoming,
+        questionPages.length,
+        (m) => setQPrepMessage(m),
+      );
+      setQuestionPages((prev) => [...prev, ...normalized.slice(0, 12 - prev.length)]);
+      setIsSampleLoaded(false);
+      setResult(null);
+    } catch (err) {
+      toast.push(
+        err instanceof Error ? err.message : "Could not load Question Paper.",
+        "error",
+      );
+    } finally {
+      setQPrepMessage(null);
+      if (qInputRef.current) qInputRef.current.value = "";
+    }
+  }
 
-    // For large single PDFs (over 12 pages, up to 1,000+), keep lazy streaming handle
-    // so browser RAM stays flat and we stream 2 pages per Vercel request.
+  async function ingestStudentFiles(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+    setIsSampleLoaded(false);
+
     if (incoming.length === 1 && incoming[0] && isPdfFile(incoming[0])) {
       try {
         setError(null);
-        setPrepMessage("Inspecting PDF page count…");
+        setSPrepMessage("Reading PDF page count…");
         const stream = await openPdfStream(incoming[0]);
         const count = stream.numPages;
+        await stream.destroy();
         if (count > 12) {
-          await stream.destroy();
-          pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-          setPages([]);
+          studentPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+          setStudentPages([]);
           setPendingLargePdf({ file: incoming[0], numPages: count });
           setResult(null);
           toast.push(
-            `Ready to stream ${count} pages in automatic batches (${Math.ceil(count / ANALYZE_BATCH_SIZE)} batches).`,
+            `Queued ${count} pages for automatic streaming (${Math.ceil(count / ANALYZE_BATCH_SIZE)} batches).`,
             "success",
           );
           return;
         }
-        await stream.destroy();
       } catch (err) {
         toast.push(err instanceof Error ? err.message : "Could not read PDF.", "error");
-        setPrepMessage(null);
+        setSPrepMessage(null);
         return;
       } finally {
-        setPrepMessage(null);
-        if (fileInputRef.current) fileInputRef.current.value = "";
+        setSPrepMessage(null);
+        if (sInputRef.current) sInputRef.current.value = "";
       }
     }
 
     try {
       setError(null);
       setPendingLargePdf(null);
-      setPrepMessage("Normalizing uploaded pages…");
+      setSPrepMessage("Normalizing Student Answer Sheet pages…");
       const normalized = await normalizeFiles(
         incoming,
-        pages.length,
-        (msg) => setPrepMessage(msg),
+        studentPages.length,
+        (msg) => setSPrepMessage(msg),
         { applyPreprocessing: usePreprocessing },
       );
-      setPages((prev) => [...prev, ...normalized]);
+      setStudentPages((prev) => [...prev, ...normalized]);
       setResult(null);
       setActivePreviewPage(0);
     } catch (err) {
@@ -231,62 +296,55 @@ export default function LiveDemoPage() {
         "error",
       );
     } finally {
-      setPrepMessage(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setSPrepMessage(null);
+      if (sInputRef.current) sInputRef.current.value = "";
     }
   }
 
-  async function loadSample(kind: "neat" | "messy") {
+  async function loadBuiltInSample() {
     try {
       setError(null);
       setResult(null);
-      pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-      setPrepMessage("Loading sample handwritten sheet…");
-      if (kind === "neat") {
-        const p1 = await svgUrlToPage("/demo/ananya-p1.svg", "Ananya Sharma — Page 1");
-        const p2 = await svgUrlToPage("/demo/ananya-p2.svg", "Ananya Sharma — Page 2");
-        setPages([p1, p2]);
-        setSubject("Biology — Class XII");
-      } else {
-        const p1 = await svgUrlToPage("/demo/vikram-p1.svg", "Vikram Patel — Messy sheet");
-        setPages([p1]);
-        setSubject("Biology — Class XII");
-      }
+      studentPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      setSPrepMessage("Loading built-in Biology sample…");
+      const p1 = await svgUrlToPage("/demo/ananya-p1.svg", "Ananya Sharma — Page 1");
+      const p2 = await svgUrlToPage("/demo/ananya-p2.svg", "Ananya Sharma — Page 2");
+      setStudentPages([p1, p2]);
+      setQuestionPaperText(
+        "Q1 (5 marks): Explain the process of photosynthesis with the balanced equation and distinguish between the light reaction and the Calvin cycle.",
+      );
+      setSubject("Biology — Class XII");
+      setMaxMarks("5");
+      setIsSampleLoaded(true);
       setActivePreviewPage(0);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not load sample.", "error");
     } finally {
-      setPrepMessage(null);
+      setSPrepMessage(null);
     }
   }
 
-  async function handleRotate(id: string) {
-    const target = pages.find((p) => p.id === id);
+  async function handleRotateStudent(id: string) {
+    const target = studentPages.find((p) => p.id === id);
     if (!target) return;
     try {
       const rotated = await rotatePage90(target);
-      setPages((prev) => prev.map((p) => (p.id === id ? rotated : p)));
+      setStudentPages((prev) => prev.map((p) => (p.id === id ? rotated : p)));
     } catch {
       toast.push("Could not rotate this page.", "error");
     }
   }
 
-  function handleMove(idx: number, delta: -1 | 1) {
-    setPages((prev) => {
-      const nextIdx = idx + delta;
-      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
-      const copy = [...prev];
-      const a = copy[idx];
-      const b = copy[nextIdx];
-      if (!a || !b) return prev;
-      copy[idx] = b;
-      copy[nextIdx] = a;
-      return copy;
+  function handleRemoveStudent(id: string) {
+    setStudentPages((prev) => {
+      const found = prev.find((p) => p.id === id);
+      if (found) URL.revokeObjectURL(found.previewUrl);
+      return prev.filter((p) => p.id !== id);
     });
   }
 
-  function handleRemove(id: string) {
-    setPages((prev) => {
+  function handleRemoveQuestion(id: string) {
+    setQuestionPages((prev) => {
       const found = prev.find((p) => p.id === id);
       if (found) URL.revokeObjectURL(found.previewUrl);
       return prev.filter((p) => p.id !== id);
@@ -295,8 +353,12 @@ export default function LiveDemoPage() {
 
   function handleResetAll() {
     cancelRef.current = true;
-    pages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-    setPages([]);
+    studentPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    questionPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    setStudentPages([]);
+    setQuestionPages([]);
+    setQuestionPaperText("");
+    setAnswerKeyText("");
     setPendingLargePdf(null);
     setBatchProgress(null);
     setResult(null);
@@ -305,6 +367,7 @@ export default function LiveDemoPage() {
     setZoomed(false);
     setEditingQ(null);
     setRippleCount(0);
+    setIsSampleLoaded(false);
   }
 
   function recalcResultTotals(
@@ -315,13 +378,18 @@ export default function LiveDemoPage() {
       Math.round(nextQuestions.reduce((s, q) => s + q.awarded_marks, 0) * 2) / 2;
     const totalMax =
       Math.round(nextQuestions.reduce((s, q) => s + q.max_marks, 0) * 2) / 2;
-    const pct = totalMax > 0 ? Math.round((totalAwarded / totalMax) * 1000) / 10 : 0;
     return {
       ...result,
       questions: nextQuestions,
       total_awarded: totalAwarded,
       total_max: totalMax,
-      percentage: pct,
+      percentage: totalMax > 0 ? Math.round((totalAwarded / totalMax) * 1000) / 10 : 0,
+      class_counts: {
+        correct: nextQuestions.filter((q) => q.answer_class === "Correct Answer").length,
+        partial: nextQuestions.filter((q) => q.answer_class === "Partial Answer").length,
+        incorrect: nextQuestions.filter((q) => q.answer_class === "Incorrect Answer").length,
+        unanswered: nextQuestions.filter((q) => q.answer_class === "Unanswered").length,
+      },
     };
   }
 
@@ -333,7 +401,7 @@ export default function LiveDemoPage() {
     try {
       const res = await fetch("/api/demo/regrade", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           question: target,
           edited_transcript: draftTranscript.trim(),
@@ -347,7 +415,7 @@ export default function LiveDemoPage() {
       setResult(recalcResultTotals(nextQuestions));
       setEditingQ(null);
       toast.push(
-        `Re-graded Q${qNum} via fast text pass (${(body.latency_ms / 1000).toFixed(1)}s).`,
+        `Re-graded Q${qNum} via live text pass (${(body.latency_ms / 1000).toFixed(1)}s).`,
         "success",
       );
     } catch (err) {
@@ -372,12 +440,19 @@ export default function LiveDemoPage() {
     });
     setResult(recalcResultTotals(nextQuestions));
     setRippleCount((c) => c + 1);
-    toast.push("Rubric Ripple rule recorded — total recalculated in code.", "success");
+    toast.push("Rubric Ripple applied — marks recalculated in code.", "success");
   }
 
   async function handleAnalyze() {
-    if (pages.length === 0 && !pendingLargePdf) {
-      toast.push("Attach a PDF or photo of an answer sheet first.", "error");
+    if (studentPages.length === 0 && !pendingLargePdf) {
+      toast.push("Upload the student answer sheet (PDF or photo) first.", "error");
+      return;
+    }
+
+    if (!hasLiveKey && !isSampleLoaded) {
+      setError(
+        "GEMINI_API_KEY is not configured yet. To guarantee zero hallucination, Parakh will never show fake dummy answers for your real uploaded sheet. Add GEMINI_API_KEY in Vercel Environment Variables — or enter your Gemini key for this session in the box above.",
+      );
       return;
     }
 
@@ -391,6 +466,14 @@ export default function LiveDemoPage() {
       Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : undefined;
 
     try {
+      // Encode Question Paper pages once (reused across every streaming batch!)
+      const encodedQuestions = await Promise.all(
+        questionPages.slice(0, 6).map(async (p, idx) => {
+          const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob, 1100, 0.7);
+          return { mimeType, dataBase64, pageNo: idx + 1 };
+        }),
+      );
+
       let merged: InstantAnalyzeResponse | null = null;
       const startedAt = Date.now();
 
@@ -428,46 +511,59 @@ export default function LiveDemoPage() {
         setResult(merged);
       };
 
-      // Path A: Streaming large PDF (100–1,000+ pages!) 2 pages at a time
+      const sendBatch = async (
+        batchImages: Array<{ mimeType: string; dataBase64: string; pageNo: number }>,
+      ) => {
+        const res = await fetch("/api/demo/analyze", {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            images: batchImages,
+            question_images: encodedQuestions.length > 0 ? encodedQuestions : undefined,
+            question_paper_text: questionPaperText.trim() || undefined,
+            answer_key_text: answerKeyText.trim() || undefined,
+            subject: subject.trim() || undefined,
+            question_hint: questionHint.trim() || undefined,
+            max_marks_per_question: maxPerQ,
+            preprocessing_applied: usePreprocessing,
+            is_sample_fixture: isSampleLoaded,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(body?.error?.message ?? "Evaluation failed.");
+        }
+        return body as InstantAnalyzeResponse;
+      };
+
       if (pendingLargePdf) {
         const stream = await openPdfStream(pendingLargePdf.file);
         const totalPages = stream.numPages;
         const totalBatches = Math.ceil(totalPages / ANALYZE_BATCH_SIZE);
         try {
-          for (let start = 1, batchNo = 1; start <= totalPages; start += ANALYZE_BATCH_SIZE, batchNo += 1) {
+          for (
+            let start = 1, batchNo = 1;
+            start <= totalPages;
+            start += ANALYZE_BATCH_SIZE, batchNo += 1
+          ) {
             if (cancelRef.current) break;
             const end = Math.min(totalPages, start + ANALYZE_BATCH_SIZE - 1);
             setBatchProgress({ donePages: start - 1, totalPages, batchNo, totalBatches });
 
-            const batchPages = await stream.renderRange(start, end, {
+            const rendered = await stream.renderRange(start, end, {
               maxDim: 1280,
               quality: 0.72,
               applyPreprocessing: usePreprocessing,
             });
             const encoded = await Promise.all(
-              batchPages.map(async (p, idx) => {
-                const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob);
+              rendered.map(async (p, idx) => {
+                const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob, 1280, 0.72);
                 URL.revokeObjectURL(p.previewUrl);
                 return { mimeType, dataBase64, pageNo: start + idx };
               }),
             );
-
-            const res = await fetch("/api/demo/analyze", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                images: encoded,
-                subject: subject.trim() || undefined,
-                question_hint: questionHint.trim() || undefined,
-                max_marks_per_question: maxPerQ,
-                preprocessing_applied: usePreprocessing,
-              }),
-            });
-            const body = await res.json().catch(() => null);
-            if (!res.ok) {
-              throw new Error(body?.error?.message ?? `Batch ${batchNo} failed.`);
-            }
-            mergeBatch(body as InstantAnalyzeResponse);
+            const batchRes = await sendBatch(encoded);
+            mergeBatch(batchRes);
             setBatchProgress({ donePages: end, totalPages, batchNo, totalBatches });
           }
         } finally {
@@ -475,12 +571,15 @@ export default function LiveDemoPage() {
           setBatchProgress(null);
         }
       } else {
-        // Path B: Standard pages (still chunked cleanly so large photo sets never hit 4.5 MB!)
-        const totalPages = pages.length;
+        const totalPages = studentPages.length;
         const totalBatches = Math.ceil(totalPages / ANALYZE_BATCH_SIZE);
-        for (let start = 0, batchNo = 1; start < totalPages; start += ANALYZE_BATCH_SIZE, batchNo += 1) {
+        for (
+          let start = 0, batchNo = 1;
+          start < totalPages;
+          start += ANALYZE_BATCH_SIZE, batchNo += 1
+        ) {
           if (cancelRef.current) break;
-          const slice = pages.slice(start, start + ANALYZE_BATCH_SIZE);
+          const slice = studentPages.slice(start, start + ANALYZE_BATCH_SIZE);
           setBatchProgress({ donePages: start, totalPages, batchNo, totalBatches });
 
           const encoded = await Promise.all(
@@ -489,23 +588,8 @@ export default function LiveDemoPage() {
               return { mimeType, dataBase64, pageNo: start + idx + 1 };
             }),
           );
-
-          const res = await fetch("/api/demo/analyze", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              images: encoded,
-              subject: subject.trim() || undefined,
-              question_hint: questionHint.trim() || undefined,
-              max_marks_per_question: maxPerQ,
-              preprocessing_applied: usePreprocessing,
-            }),
-          });
-          const body = await res.json().catch(() => null);
-          if (!res.ok) {
-            throw new Error(body?.error?.message ?? "Analysis failed.");
-          }
-          mergeBatch(body as InstantAnalyzeResponse);
+          const batchRes = await sendBatch(encoded);
+          mergeBatch(batchRes);
           setBatchProgress({
             donePages: Math.min(totalPages, start + slice.length),
             totalPages,
@@ -520,8 +604,8 @@ export default function LiveDemoPage() {
       if (merged) {
         toast.push(
           (merged as InstantAnalyzeResponse).analysis_mode === "gemini_live"
-            ? "Live Gemini Vision evaluation complete (IJSREM 2025 framework)."
-            : "Evaluation ready using IJSREM 2025 framework (preview mode — add GEMINI_API_KEY for live vision).",
+            ? "Live Gemini Vision evaluation complete."
+            : "Built-in sample fixture loaded (not live OCR).",
           "success",
         );
       }
@@ -539,9 +623,9 @@ export default function LiveDemoPage() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      {/* Minimal editorial header */}
+      {/* Header */}
       <header className="no-print sticky top-0 z-30 border-b border-hairline bg-surface">
-        <div className="mx-auto flex h-13 max-w-[920px] items-center justify-between px-5 py-2.5">
+        <div className="mx-auto flex max-w-[920px] items-center justify-between px-5 py-2.5">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-baseline gap-2 text-ink no-underline">
               <span className="font-serif text-[21px] font-semibold tracking-tight">
@@ -554,10 +638,7 @@ export default function LiveDemoPage() {
             </span>
           </div>
           <div className="flex items-center gap-3 text-[13px]">
-            <Link
-              href="/exams"
-              className="hidden text-ink-muted hover:text-ink sm:inline"
-            >
+            <Link href="/exams" className="hidden text-ink-muted hover:text-ink sm:inline">
               Class workspace
             </Link>
             <Link
@@ -570,9 +651,8 @@ export default function LiveDemoPage() {
         </div>
       </header>
 
-      {/* Portrait Studio Container */}
       <main className="mx-auto max-w-[780px] px-4 py-8 sm:px-6">
-        <div className="no-print mb-6 border-b border-hairline pb-5">
+        <div className="no-print mb-5 border-b border-hairline pb-5">
           <Link
             href="/"
             className="mb-3 inline-flex items-center gap-1 text-[12px] text-ink-muted hover:text-ink"
@@ -583,14 +663,159 @@ export default function LiveDemoPage() {
             Live AI Answer-Sheet Evaluator
           </h1>
           <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
-            Upload any PDF, JPG, PNG, WebP, or HEIC photo of a handwritten answer sheet. No exam setup needed — Parakh reads the handwriting, constructs a rubric, awards marks with quoted evidence, and writes the accurate model answer with an in-depth explanation.
+            Upload <strong>both</strong> the Question Paper / Answer Key and the Student Answer Sheet (PDF, JPG, PNG, WebP, HEIC — up to 1,000 pages streamed). Parakh never guesses or fabricates dummy answers for your files.
           </p>
         </div>
 
-        {/* Step 1: Upload Sheet (hidden when printing result) */}
+        {/* Honest AI Connection Status Bar */}
+        {!result ? (
+          <section className="no-print mb-5 rounded-sm border border-hairline bg-surface p-4">
+            {serverStatus?.gemini_configured ? (
+              <div className="flex items-center gap-2 text-[13px] text-approved">
+                <ShieldCheck size={17} weight="bold" />
+                <span>
+                  <strong>Live Gemini Vision ready</strong> ({serverStatus.vision_model}) — real uploaded sheets are graded strictly against your Question Paper.
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-start gap-2.5 text-[13px]">
+                  <WarningCircle size={17} className="mt-0.5 shrink-0 text-red-pen" />
+                  <div>
+                    <p className="font-semibold text-red-pen">
+                      Server GEMINI_API_KEY is not configured yet
+                    </p>
+                    <p className="mt-0.5 text-ink-muted">
+                      To prevent hallucinated dummy results, Parakh now <strong>blocks fake evaluations on real uploads</strong>. Either add{" "}
+                      <code className="font-mono text-[12px] text-ink">GEMINI_API_KEY</code> in Vercel Environment Variables, or paste your Gemini key below for this browser session (never saved to any database or localStorage).
+                    </p>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2">
+                  <Key size={15} className="shrink-0 text-ink-muted" />
+                  <input
+                    type="password"
+                    value={sessionApiKey}
+                    onChange={(e) => {
+                      setSessionApiKey(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Paste Gemini API key (AIza...) for live session grading"
+                    className="h-9 flex-1 rounded-sm border border-hairline bg-paper px-3 font-mono text-[12px] text-ink"
+                  />
+                  {sessionApiKey.trim() ? (
+                    <span className="rounded-[2px] border border-approved/40 bg-paper px-2 py-1 font-mono text-[11px] font-medium text-approved">
+                      Key ready
+                    </span>
+                  ) : null}
+                </label>
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        {/* Upload Workspace */}
         {!result ? (
           <section className="no-print flex flex-col gap-5">
-            {/* Portrait Dropzone */}
+            {/* STEP A: Question Paper / Answer Key */}
+            <div className="rounded-sm border border-hairline bg-surface p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+                <div className="flex items-center gap-2">
+                  <FileText size={17} className="text-red-pen" />
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-ink">
+                      1. Question Paper &amp; Official Answer Key
+                    </h2>
+                    <p className="text-[12px] text-ink-muted">
+                      Upload the Question Paper PDF/photo or paste questions &amp; key so AI never guesses.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <input
+                    ref={qInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*,application/pdf,.heic,.heif"
+                    className="sr-only"
+                    onChange={(e) => {
+                      if (e.target.files) void ingestQuestionFiles(e.target.files);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => qInputRef.current?.click()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-ink bg-paper px-3 text-[12px] font-medium text-ink hover:bg-ink hover:text-surface"
+                  >
+                    <UploadSimple size={13} /> Upload question PDF / image
+                  </button>
+                </div>
+              </div>
+
+              {qPrepMessage ? (
+                <p className="mb-2 text-[12px] text-ink-muted">{qPrepMessage}</p>
+              ) : null}
+
+              {questionPages.length > 0 ? (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {questionPages.map((p, idx) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-col gap-1 rounded-[2px] border border-hairline bg-well p-1.5"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.previewUrl}
+                        alt={`Question paper page ${idx + 1}`}
+                        className="h-24 w-[72px] bg-surface object-contain"
+                      />
+                      <div className="flex items-center justify-between text-[10px] font-mono text-ink-muted">
+                        <span>QP {idx + 1}</span>
+                        <button
+                          type="button"
+                          aria-label="Remove question page"
+                          onClick={() => handleRemoveQuestion(p.id)}
+                          className="hover:text-red-pen"
+                        >
+                          <Trash size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                    Or paste Question Paper text
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={questionPaperText}
+                    onChange={(e) => setQuestionPaperText(e.target.value)}
+                    placeholder="e.g. Q1 (5 marks): State and derive Ohm's law..."
+                    className="rounded-sm border border-hairline bg-paper p-2.5 text-[12px] leading-relaxed text-ink"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                    Official Answer Key / Rubric (optional)
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={answerKeyText}
+                    onChange={(e) => setAnswerKeyText(e.target.value)}
+                    placeholder="Paste expected points, formulas, or mark split..."
+                    className="rounded-sm border border-hairline bg-paper p-2.5 text-[12px] leading-relaxed text-ink"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* STEP B: Student Answer Sheet */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -601,88 +826,85 @@ export default function LiveDemoPage() {
                 e.preventDefault();
                 setDragActive(false);
                 if (e.dataTransfer.files?.length) {
-                  void ingestFiles(e.dataTransfer.files);
+                  void ingestStudentFiles(e.dataTransfer.files);
                 }
               }}
-              className={`flex flex-col items-center justify-center rounded-sm border border-dashed px-6 py-10 text-center transition-colors ${
+              className={`rounded-sm border border-dashed p-6 text-center transition-colors ${
                 dragActive
                   ? "border-red-pen bg-warn"
-                  : "border-ink/30 bg-surface hover:border-ink"
+                  : "border-ink/35 bg-surface hover:border-ink"
               }`}
             >
-              <UploadSimple size={28} className="text-red-pen" />
-              <h2 className="mt-3 font-serif text-[22px] font-medium text-ink">
-                Drop an answer sheet PDF or page photo
+              <UploadSimple size={28} className="mx-auto text-red-pen" />
+              <h2 className="mt-2.5 font-serif text-[22px] font-medium text-ink">
+                2. Upload Student Answer Sheet
               </h2>
-              <p className="mt-1 max-w-md text-[13px] text-ink-muted">
-                Accepts <strong>PDF, JPG, PNG, WebP, HEIC</strong> — supports <strong>100 to 1,000+ pages per PDF</strong> via automatic streaming batches using the <strong>IJSREM (Feb 2025)</strong> framework.
+              <p className="mx-auto mt-1 max-w-md text-[13px] text-ink-muted">
+                Supports <strong>PDF, JPG, PNG, WebP, HEIC</strong> — up to <strong>{MAX_DEMO_PAGES} pages per PDF</strong> via automatic streaming batches using the <strong>IJSREM (Feb 2025)</strong> framework.
               </p>
 
               <input
-                ref={fileInputRef}
+                ref={sInputRef}
                 type="file"
                 multiple
                 accept="image/*,application/pdf,.heic,.heif"
                 capture="environment"
                 className="sr-only"
                 onChange={(e) => {
-                  if (e.target.files) void ingestFiles(e.target.files);
+                  if (e.target.files) void ingestStudentFiles(e.target.files);
                 }}
               />
 
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex h-10 items-center gap-2 rounded-[2px] bg-ink px-5 text-[13px] font-medium text-surface transition-colors hover:bg-red-pen"
+                  onClick={() => sInputRef.current?.click()}
+                  className="inline-flex h-10 items-center gap-2 rounded-[2px] bg-ink px-5 text-[13px] font-medium text-surface hover:bg-red-pen"
                 >
-                  <UploadSimple size={15} /> Choose PDF or images
+                  <UploadSimple size={15} /> Choose Answer Sheet PDF / Photos
                 </button>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2 border-t border-hairline pt-4 text-[12px] text-ink-muted">
-                <span>No file handy? Try a sample:</span>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-hairline pt-3 text-[12px] text-ink-muted">
+                <span>Want to inspect the UI layout first?</span>
                 <button
                   type="button"
-                  onClick={() => void loadSample("neat")}
+                  onClick={() => void loadBuiltInSample()}
                   className="rounded-[2px] border border-hairline bg-paper px-2.5 py-1 font-medium text-ink hover:border-red-pen hover:text-red-pen"
                 >
-                  Neat script (2 pages)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void loadSample("messy")}
-                  className="rounded-[2px] border border-hairline bg-paper px-2.5 py-1 font-medium text-ink hover:border-red-pen hover:text-red-pen"
-                >
-                  Messy script (1 page)
+                  Load built-in Biology sample fixture
                 </button>
               </div>
             </div>
 
-            {prepMessage ? (
+            {sPrepMessage ? (
               <p aria-live="polite" className="text-[13px] text-ink-muted">
-                {prepMessage}
+                {sPrepMessage}
               </p>
             ) : null}
 
-            {/* Staged portrait thumbnails */}
-            {pages.length > 0 ? (
+            {studentPages.length > 0 ? (
               <div className="rounded-sm border border-hairline bg-surface p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="font-mono text-[12px] font-medium text-ink tabular-nums">
-                    {pages.length} page{pages.length === 1 ? "" : "s"} queued (portrait preview)
+                    {studentPages.length} student page{studentPages.length === 1 ? "" : "s"} queued
+                    {isSampleLoaded ? " (built-in sample fixture)" : ""}
                   </span>
                   <button
                     type="button"
-                    onClick={handleResetAll}
+                    onClick={() => {
+                      studentPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+                      setStudentPages([]);
+                      setIsSampleLoaded(false);
+                    }}
                     className="text-[12px] text-ink-muted hover:text-red-pen"
                   >
-                    Clear all
+                    Clear pages
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {pages.map((p, idx) => (
+                  {studentPages.map((p, idx) => (
                     <div
                       key={p.id}
                       className="flex flex-col gap-1.5 rounded-[2px] border border-hairline bg-well p-2"
@@ -690,7 +912,7 @@ export default function LiveDemoPage() {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={p.previewUrl}
-                        alt={`Page ${idx + 1}: ${p.sourceName}`}
+                        alt={`Student page ${idx + 1}`}
                         className="aspect-[3/4] w-full border border-hairline bg-surface object-contain"
                       />
                       <div className="flex items-center justify-between text-ink-muted">
@@ -700,26 +922,8 @@ export default function LiveDemoPage() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            aria-label="Move page left"
-                            disabled={idx === 0}
-                            onClick={() => handleMove(idx, -1)}
-                            className="p-0.5 hover:text-ink disabled:opacity-30"
-                          >
-                            <ArrowLeft size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Move page right"
-                            disabled={idx === pages.length - 1}
-                            onClick={() => handleMove(idx, 1)}
-                            className="p-0.5 hover:text-ink disabled:opacity-30"
-                          >
-                            <ArrowRight size={13} />
-                          </button>
-                          <button
-                            type="button"
                             aria-label="Rotate page 90 degrees"
-                            onClick={() => void handleRotate(p.id)}
+                            onClick={() => void handleRotateStudent(p.id)}
                             className="p-0.5 hover:text-ink"
                           >
                             <ArrowClockwise size={13} />
@@ -727,7 +931,7 @@ export default function LiveDemoPage() {
                           <button
                             type="button"
                             aria-label="Remove page"
-                            onClick={() => handleRemove(p.id)}
+                            onClick={() => handleRemoveStudent(p.id)}
                             className="p-0.5 hover:text-red-pen"
                           >
                             <Trash size={13} />
@@ -740,62 +944,6 @@ export default function LiveDemoPage() {
               </div>
             ) : null}
 
-            {/* Optional grading parameters */}
-            <div className="grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-surface p-4 sm:grid-cols-12">
-              <label className="flex flex-col gap-1 sm:col-span-5">
-                <span className="text-[12px] font-medium text-ink-muted">
-                  Subject <span className="font-normal">(optional)</span>
-                </span>
-                <input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Auto-detect from sheet"
-                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1 sm:col-span-3">
-                <span className="text-[12px] font-medium text-ink-muted">
-                  Marks / question
-                </span>
-                <select
-                  value={maxMarks}
-                  onChange={(e) => setMaxMarks(e.target.value)}
-                  className="h-9 rounded-sm border border-hairline bg-paper px-2.5 font-mono text-[13px] text-ink tabular-nums"
-                >
-                  <option value="">Auto</option>
-                  <option value="5">5 marks</option>
-                  <option value="10">10 marks</option>
-                  <option value="15">15 marks</option>
-                  <option value="20">20 marks</option>
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 sm:col-span-4">
-                <span className="text-[12px] font-medium text-ink-muted">
-                  Question hint <span className="font-normal">(optional)</span>
-                </span>
-                <input
-                  value={questionHint}
-                  onChange={(e) => setQuestionHint(e.target.value)}
-                  placeholder="e.g. Define osmosis"
-                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
-                />
-              </label>
-
-              <label className="flex items-center gap-2 border-t border-hairline pt-2.5 text-[12px] text-ink sm:col-span-12">
-                <input
-                  type="checkbox"
-                  checked={usePreprocessing}
-                  onChange={(e) => setUsePreprocessing(e.target.checked)}
-                  className="accent-[#b3261e]"
-                />
-                <span>
-                  <strong>IJSREM Pre-processing:</strong> Apply grayscale luminance, soft binarization, and noise reduction before OCR (Section III.A)
-                </span>
-              </label>
-            </div>
-
             {pendingLargePdf ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-ink/30 bg-surface px-4 py-3 text-[13px]">
                 <div>
@@ -803,7 +951,7 @@ export default function LiveDemoPage() {
                     Large PDF queued: {pendingLargePdf.file.name}
                   </p>
                   <p className="font-mono text-[12px] text-ink-muted tabular-nums">
-                    {pendingLargePdf.numPages} pages · {Math.ceil(pendingLargePdf.numPages / ANALYZE_BATCH_SIZE)} streaming batches (up to {MAX_DEMO_PAGES} pages supported)
+                    {pendingLargePdf.numPages} pages · {Math.ceil(pendingLargePdf.numPages / ANALYZE_BATCH_SIZE)} streaming batches
                   </p>
                 </div>
                 <button
@@ -816,20 +964,75 @@ export default function LiveDemoPage() {
               </div>
             ) : null}
 
+            {/* Grading Parameters */}
+            <div className="grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-surface p-4 sm:grid-cols-12">
+              <label className="flex flex-col gap-1 sm:col-span-5">
+                <span className="text-[12px] font-medium text-ink-muted">
+                  Subject <span className="font-normal">(auto-detected if blank)</span>
+                </span>
+                <input
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="e.g. Physics, Mathematics, DBMS"
+                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 sm:col-span-3">
+                <span className="text-[12px] font-medium text-ink-muted">
+                  Default max marks
+                </span>
+                <select
+                  value={maxMarks}
+                  onChange={(e) => setMaxMarks(e.target.value)}
+                  className="h-9 rounded-sm border border-hairline bg-paper px-2.5 font-mono text-[13px] text-ink tabular-nums"
+                >
+                  <option value="">From Question Paper</option>
+                  <option value="5">5 marks</option>
+                  <option value="10">10 marks</option>
+                  <option value="15">15 marks</option>
+                  <option value="20">20 marks</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 sm:col-span-4">
+                <span className="text-[12px] font-medium text-ink-muted">
+                  Examiner strictness note
+                </span>
+                <input
+                  value={questionHint}
+                  onChange={(e) => setQuestionHint(e.target.value)}
+                  placeholder="e.g. Deduct 0.5 for missing units"
+                  className="h-9 rounded-sm border border-hairline bg-paper px-3 text-[13px] text-ink"
+                />
+              </label>
+
+              <label className="flex items-center gap-2 border-t border-hairline pt-2.5 text-[12px] text-ink sm:col-span-12">
+                <input
+                  type="checkbox"
+                  checked={usePreprocessing}
+                  onChange={(e) => setUsePreprocessing(e.target.checked)}
+                  className="accent-[#b3261e]"
+                />
+                <span>
+                  <strong>IJSREM Pre-processing (Section III.A):</strong> Grayscale luminance, adaptive shadow thresholding &amp; soft binarization before OCR
+                </span>
+              </label>
+            </div>
+
             {error ? (
               <ErrorBanner
-                title="Evaluation failed"
+                title="Evaluation stopped (zero hallucination guard)"
                 message={error}
-                hint="Verify the uploaded pages are readable and try again."
-                onRetry={() => void handleAnalyze()}
+                hint="Parakh refuses to generate dummy marks for your real uploaded sheet."
+                onRetry={hasLiveKey || isSampleLoaded ? () => void handleAnalyze() : undefined}
               />
             ) : null}
 
-            {/* Primary Analyze Action */}
             <button
               type="button"
               onClick={() => void handleAnalyze()}
-              disabled={(pages.length === 0 && !pendingLargePdf) || analyzing}
+              disabled={(studentPages.length === 0 && !pendingLargePdf) || analyzing}
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[2px] bg-ink text-[15px] font-medium text-surface transition-colors hover:bg-red-pen disabled:cursor-not-allowed disabled:opacity-45"
             >
               {analyzing ? (
@@ -837,28 +1040,29 @@ export default function LiveDemoPage() {
                   <CircleNotch size={18} className="animate-spin" />
                   {batchProgress
                     ? `Evaluating pages ${batchProgress.donePages}/${batchProgress.totalPages} (Batch ${batchProgress.batchNo}/${batchProgress.totalBatches})…`
-                    : "Evaluating answer sheet…"}
+                    : "Evaluating against Question Paper…"}
                 </>
               ) : (
                 <>
-                  Analyze answer sheet (
+                  Evaluate{" "}
                   {pendingLargePdf
-                    ? `${pendingLargePdf.numPages} pages · streamed`
-                    : `${pages.length} page${pages.length === 1 ? "" : "s"}`}
-                  )
+                    ? `${pendingLargePdf.numPages} pages (streamed)`
+                    : `${studentPages.length} student page${studentPages.length === 1 ? "" : "s"}`}
+                  {questionPages.length > 0 || questionPaperText.trim()
+                    ? " against Question Paper"
+                    : ""}
                   <ArrowRight size={16} />
                 </>
               )}
             </button>
 
-            {/* Live Stage Progress */}
             {analyzing ? (
               <div
                 aria-live="polite"
                 className="rounded-sm border border-hairline bg-surface p-5"
               >
                 <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-red-pen">
-                  Parakh evaluation pipeline running
+                  Ground-truth evaluation pipeline running
                 </p>
                 <ul className="flex flex-col gap-2.5 text-[13px]">
                   {PROGRESS_STAGES.map((label, idx) => {
@@ -873,7 +1077,15 @@ export default function LiveDemoPage() {
                         ) : (
                           <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-hairline" />
                         )}
-                        <span className={active ? "font-medium text-ink" : done ? "text-ink-muted" : "text-ink-muted/60"}>
+                        <span
+                          className={
+                            active
+                              ? "font-medium text-ink"
+                              : done
+                                ? "text-ink-muted"
+                                : "text-ink-muted/60"
+                          }
+                        >
                           {label}
                         </span>
                       </li>
@@ -884,9 +1096,8 @@ export default function LiveDemoPage() {
             ) : null}
           </section>
         ) : (
-          /* Step 3: Portrait Graded Result Sheet */
+          /* RESULT VIEW */
           <article className="print-sheet flex flex-col gap-6">
-            {/* Mode badge */}
             <div
               className={`no-print flex flex-wrap items-center justify-between gap-3 rounded-sm border px-4 py-2.5 text-[13px] ${
                 result.analysis_mode === "gemini_live"
@@ -898,15 +1109,15 @@ export default function LiveDemoPage() {
                 {result.analysis_mode === "gemini_live" ? (
                   <>
                     <Check size={15} weight="bold" />
-                    <strong>Live Gemini Vision analysis</strong> ·{" "}
+                    <strong>Live Gemini Vision OCR &amp; Grading</strong> ·{" "}
                     <span className="font-mono text-[12px]">{result.model_used}</span>
+                    {result.question_paper_used ? " · Grounded to Question Paper" : ""}
                   </>
                 ) : (
                   <>
                     <WarningCircle size={15} className="shrink-0 text-red-pen" />
                     <span>
-                      <strong>Preview mode:</strong> add{" "}
-                      <code className="font-mono text-[12px]">GEMINI_API_KEY</code> in Vercel Settings → Environment Variables to analyze arbitrary handwriting with live Gemini Vision.
+                      <strong>Built-in sample fixture</strong> (only shown for the sample button without a Gemini key).
                     </span>
                   </>
                 )}
@@ -916,7 +1127,6 @@ export default function LiveDemoPage() {
               </span>
             </div>
 
-            {/* Score Header Card */}
             <header className="rounded-sm border border-ink bg-surface p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -926,9 +1136,15 @@ export default function LiveDemoPage() {
                   <h2 className="mt-1 font-serif text-[28px] font-medium leading-tight text-ink">
                     {result.detected_subject}
                   </h2>
-                  {result.student_name_detected ? (
+                  {result.student_name_detected || result.student_roll_detected ? (
                     <p className="mt-0.5 text-[13px] text-ink-muted">
-                      Student detected: <strong className="text-ink">{result.student_name_detected}</strong>
+                      Student:{" "}
+                      <strong className="text-ink">
+                        {result.student_name_detected ?? "Unnamed"}
+                      </strong>
+                      {result.student_roll_detected ? (
+                        <span className="font-mono"> ({result.student_roll_detected})</span>
+                      ) : null}
                     </p>
                   ) : null}
                   <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-ink">
@@ -948,33 +1164,31 @@ export default function LiveDemoPage() {
                 </div>
               </div>
 
-              {result.class_counts ? (
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-3 text-[11px] font-mono tabular-nums">
-                  <span className="mr-1 uppercase tracking-wide text-ink-muted">
-                    IJSREM 4-Class:
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-3 font-mono text-[11px] tabular-nums">
+                <span className="mr-1 uppercase tracking-wide text-ink-muted">
+                  IJSREM 4-Class:
+                </span>
+                <span className="rounded-[2px] border border-approved/30 bg-paper px-2 py-0.5 text-approved">
+                  Correct: {result.class_counts.correct}
+                </span>
+                <span className="rounded-[2px] border border-ink/25 bg-paper px-2 py-0.5 text-ink">
+                  Partial: {result.class_counts.partial}
+                </span>
+                <span className="rounded-[2px] border border-red-pen/30 bg-warn px-2 py-0.5 text-red-pen">
+                  Incorrect: {result.class_counts.incorrect}
+                </span>
+                <span className="rounded-[2px] border border-hairline bg-paper px-2 py-0.5 text-ink-muted">
+                  Unanswered: {result.class_counts.unanswered}
+                </span>
+                {result.preprocessing_applied ? (
+                  <span className="ml-auto rounded-[2px] border border-hairline bg-paper px-2 py-0.5 text-ink-muted">
+                    Pre-processed (Binarized)
                   </span>
-                  <span className="rounded-[2px] border border-approved/30 bg-paper px-2 py-0.5 text-approved">
-                    Correct: {result.class_counts.correct}
-                  </span>
-                  <span className="rounded-[2px] border border-ink/25 bg-paper px-2 py-0.5 text-ink">
-                    Partial: {result.class_counts.partial}
-                  </span>
-                  <span className="rounded-[2px] border border-red-pen/30 bg-warn px-2 py-0.5 text-red-pen">
-                    Incorrect: {result.class_counts.incorrect}
-                  </span>
-                  <span className="rounded-[2px] border border-hairline bg-paper px-2 py-0.5 text-ink-muted">
-                    Unanswered: {result.class_counts.unanswered}
-                  </span>
-                  {result.preprocessing_applied ? (
-                    <span className="ml-auto rounded-[2px] border border-hairline bg-paper px-2 py-0.5 text-ink-muted">
-                      Pre-processed (Binarized)
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
+                ) : null}
+              </div>
 
               {result.flags_summary.length > 0 ? (
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-hairline pt-3">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {result.flags_summary.map((flag) => (
                     <span
                       key={flag}
@@ -987,16 +1201,15 @@ export default function LiveDemoPage() {
               ) : null}
             </header>
 
-            {/* Portrait Uploaded Scan Viewer */}
-            {pages.length > 0 ? (
+            {studentPages.length > 0 ? (
               <section className="no-print overflow-hidden rounded-sm border border-hairline bg-well">
                 <div className="flex items-center justify-between border-b border-hairline bg-surface px-4 py-2">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                      Uploaded scan
+                      Student scan
                     </span>
                     <div className="flex gap-1">
-                      {pages.map((p, idx) => (
+                      {studentPages.map((p, idx) => (
                         <button
                           key={p.id}
                           type="button"
@@ -1023,8 +1236,8 @@ export default function LiveDemoPage() {
                 <div className="flex max-h-[520px] justify-center overflow-auto p-4">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={pages[activePreviewPage]?.previewUrl}
-                    alt={`Uploaded page ${activePreviewPage + 1}`}
+                    src={studentPages[activePreviewPage]?.previewUrl}
+                    alt={`Uploaded student page ${activePreviewPage + 1}`}
                     onClick={() => setZoomed((z) => !z)}
                     className={`cursor-zoom-in border border-hairline bg-surface transition-all ${
                       zoomed ? "w-[160%] max-w-none cursor-zoom-out" : "max-h-[480px] w-auto"
@@ -1034,7 +1247,6 @@ export default function LiveDemoPage() {
               </section>
             ) : null}
 
-            {/* Per-Question Portrait Evaluation Stack */}
             <div className="flex flex-col gap-5">
               {result.questions.map((q) => (
                 <section
@@ -1063,10 +1275,10 @@ export default function LiveDemoPage() {
                           {q.answer_class}
                         </span>
                         <span>
-                          Cosine match:{" "}
-                          <span className="font-mono font-semibold text-ink tabular-nums">
+                          Cosine:{" "}
+                          <strong className="font-mono text-ink tabular-nums">
                             {q.semantic_similarity_pct}%
-                          </span>
+                          </strong>
                         </span>
                         <span>
                           Tokens:{" "}
@@ -1085,18 +1297,14 @@ export default function LiveDemoPage() {
                         </span>
                       </div>
                     </div>
-                    <MarginMark
-                      marks={q.awarded_marks}
-                      maxMarks={q.max_marks}
-                      size="md"
-                    />
+                    <MarginMark marks={q.awarded_marks} maxMarks={q.max_marks} size="md" />
                   </div>
 
-                  {/* Student Transcript with live Fail-Loudly Edit & 2s Re-grade */}
+                  {/* Student Transcript */}
                   <div className="mt-4">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                        Student answer (transcribed verbatim)
+                        Student answer (verbatim OCR)
                       </h4>
                       <button
                         type="button"
@@ -1146,16 +1354,16 @@ export default function LiveDemoPage() {
                       <div className="rounded-sm border border-hairline bg-paper p-3.5 text-[13px] leading-relaxed text-ink">
                         {q.student_transcript
                           ? renderTranscript(q.student_transcript)
-                          : "No written text detected for this question."}
+                          : "Unanswered — no written response found for this question."}
                       </div>
                     )}
                   </div>
 
-                  {/* Rubric Breakdown with inline Rubric Ripple */}
+                  {/* Rubric Breakdown */}
                   <div className="mt-4">
                     <div className="mb-2 flex items-center justify-between">
                       <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                        Rubric breakdown &amp; evidence
+                        Rubric breakdown &amp; quoted evidence
                       </h4>
                       <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wide text-red-pen">
                         <Waves size={11} />{" "}
@@ -1171,11 +1379,7 @@ export default function LiveDemoPage() {
                             className="flex items-start gap-2.5 border-b border-hairline/70 pb-2 text-[13px] last:border-b-0 last:pb-0"
                           >
                             <span className="mt-0.5 shrink-0 font-bold text-red-pen">
-                              {full ? (
-                                <Check size={15} weight="bold" />
-                              ) : (
-                                <X size={15} weight="bold" />
-                              )}
+                              {full ? <Check size={15} weight="bold" /> : <X size={15} weight="bold" />}
                             </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-baseline justify-between gap-2">
@@ -1183,7 +1387,6 @@ export default function LiveDemoPage() {
                                 <div className="flex shrink-0 items-center gap-1.5">
                                   <button
                                     type="button"
-                                    aria-label="Decrease criterion mark by 0.5"
                                     disabled={item.awarded <= 0}
                                     onClick={() => handleInlineRipple(q.question_number, idx, -0.5)}
                                     className="no-print inline-flex h-5 w-5 items-center justify-center rounded-[2px] border border-hairline bg-paper font-mono text-[11px] text-ink hover:border-red-pen disabled:opacity-30"
@@ -1195,7 +1398,6 @@ export default function LiveDemoPage() {
                                   </span>
                                   <button
                                     type="button"
-                                    aria-label="Increase criterion mark by 0.5"
                                     disabled={item.awarded >= item.max_marks}
                                     onClick={() => handleInlineRipple(q.question_number, idx, 0.5)}
                                     className="no-print inline-flex h-5 w-5 items-center justify-center rounded-[2px] border border-hairline bg-paper font-mono text-[11px] text-ink hover:border-approved disabled:opacity-30"
@@ -1210,7 +1412,7 @@ export default function LiveDemoPage() {
                                 </blockquote>
                               ) : (
                                 <span className="mt-0.5 block text-[11px] text-ink-muted">
-                                  No supporting quote found in student answer.
+                                  No supporting evidence quoted from transcript.
                                 </span>
                               )}
                             </div>
@@ -1220,7 +1422,7 @@ export default function LiveDemoPage() {
                     </ul>
                   </div>
 
-                  {/* IJSREM Matched & Missing Keywords */}
+                  {/* Matched / Missing Keywords */}
                   {q.matched_keywords.length > 0 || q.missing_keywords.length > 0 ? (
                     <div className="mt-4 grid grid-cols-1 gap-3 rounded-sm border border-hairline bg-paper p-3.5 sm:grid-cols-2">
                       <div>
@@ -1260,24 +1462,20 @@ export default function LiveDemoPage() {
                     </div>
                   ) : null}
 
-                  {/* Accurate Model Answer */}
+                  {/* Model Answer */}
                   <div className="mt-5 rounded-sm border border-approved/35 bg-paper p-4">
                     <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-approved">
                       Accurate model answer (full marks reference)
                     </h4>
-                    <p className="text-[13px] leading-relaxed text-ink">
-                      {q.accurate_answer}
-                    </p>
+                    <p className="text-[13px] leading-relaxed text-ink">{q.accurate_answer}</p>
                   </div>
 
-                  {/* In-Depth Explanation */}
+                  {/* Examiner Explanation */}
                   <div className="mt-4">
                     <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                       In-depth examiner explanation
                     </h4>
-                    <p className="text-[13px] leading-relaxed text-ink">
-                      {q.detailed_explanation}
-                    </p>
+                    <p className="text-[13px] leading-relaxed text-ink">{q.detailed_explanation}</p>
                   </div>
 
                   {/* Strengths & Missing */}
@@ -1329,14 +1527,13 @@ export default function LiveDemoPage() {
               ))}
             </div>
 
-            {/* Bottom Action Bar */}
             <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline bg-surface p-4">
               <button
                 type="button"
                 onClick={handleResetAll}
                 className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-hairline bg-paper px-4 text-[13px] font-medium text-ink hover:border-ink"
               >
-                <ArrowClockwise size={14} /> Analyze another sheet
+                <ArrowClockwise size={14} /> Evaluate another paper
               </button>
 
               <div className="flex flex-wrap items-center gap-2.5">

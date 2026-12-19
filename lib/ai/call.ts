@@ -4,7 +4,11 @@ import type { z } from "zod";
 import { config } from "@/lib/config";
 import type { AiPass } from "@/lib/contracts";
 import { getRepo } from "@/lib/repo";
-import { generateStructuredJson, type InlineImagePart } from "./gemini";
+import {
+  generateStructuredJson,
+  type GeminiContentPart,
+  type InlineImagePart,
+} from "./gemini";
 
 const geminiLimiter = pLimit(config.gemini.concurrency);
 
@@ -27,6 +31,8 @@ export interface CallGeminiStructuredOptions<T extends z.ZodTypeAny> {
   prompt: string;
   schema: T;
   images?: InlineImagePart[];
+  contentParts?: GeminiContentPart[];
+  apiKeyOverride?: string;
   studentId?: string | null;
   answerId?: string | null;
 }
@@ -62,6 +68,8 @@ export async function callGeminiStructured<T extends z.ZodTypeAny>(
               prompt: promptText,
               schema: opts.schema,
               images: opts.images,
+              contentParts: opts.contentParts,
+              apiKeyOverride: opts.apiKeyOverride,
               abortSignal: controller.signal,
             });
           } catch (err) {
