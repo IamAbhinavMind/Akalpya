@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { config } from "@/lib/config";
 import { callGeminiStructured } from "@/lib/ai/call";
-import { getGeminiApiKey } from "@/lib/ai/gemini";
+import { formatGeminiError, getGeminiApiKey } from "@/lib/ai/gemini";
 import {
   InstantQuestionResultSchema,
   type InstantQuestionResult,
@@ -112,8 +112,8 @@ Return ONLY JSON matching the schema.`;
     return apiError(
       502,
       "demo_regrade_failed",
-      err instanceof Error ? err.message : "Could not re-grade edited transcript.",
-      "Verify your Gemini API key and try again.",
+      formatGeminiError(err) || "Could not re-grade edited transcript.",
+      "Please wait a moment and try again.",
     );
   }
 }

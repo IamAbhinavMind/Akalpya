@@ -10,8 +10,8 @@ export const config = {
   promptVersion: process.env.PROMPT_VERSION ?? "v1",
   gemini: {
     apiKey: process.env.GEMINI_API_KEY ?? "",
-    visionModel: process.env.GEMINI_VISION_MODEL ?? "gemini-2.5-flash",
-    textModel: process.env.GEMINI_TEXT_MODEL ?? "gemini-2.5-flash",
+    visionModel: process.env.GEMINI_VISION_MODEL ?? "gemini-3.8-flash",
+    textModel: process.env.GEMINI_TEXT_MODEL ?? "gemini-3.8-flash",
     embedModel: process.env.GEMINI_EMBED_MODEL ?? "gemini-embedding-001",
     embedDimensions: parseNumberEnv("EMBED_DIMENSIONS", 768),
     timeoutMs: parseNumberEnv("GEMINI_TIMEOUT_MS", 90_000),

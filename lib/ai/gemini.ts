@@ -14,6 +14,7 @@ export type GeminiContentPart =
 
 export interface GeminiJsonResult {
   text: string;
+  modelUsed: string;
   inputTokens: number | null;
   outputTokens: number | null;
 }
@@ -60,10 +61,53 @@ function sanitizeJsonSchema(node: unknown): unknown {
   return node;
 }
 
+function extractSuggestedModel(errMessage: string): string | null {
+  const match = errMessage.match(/use\s+models\/(gemini-[a-z0-9.\-]+)/i);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Formats raw Gemini SDK error strings into plain human-readable text.
+ */
+export function formatGeminiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  try {
+    const parsed = JSON.parse(raw) as { error?: { message?: string; status?: string } };
+    if (parsed?.error?.message) {
+      return parsed.error.message;
+    }
+  } catch {
+    // Not raw JSON
+  }
+  return raw;
+}
+
+async function discoverFlashModel(ai: GoogleGenAI): Promise<string | null> {
+  try {
+    const pager = await ai.models.list();
+    const candidates: string[] = [];
+    for await (const m of pager) {
+      const name = (m.name ?? "").replace(/^models\//, "");
+      if (
+        /^gemini-[0-9.]+-flash/i.test(name) &&
+        !/preview|exp|lite|thinking|tts|image|audio/i.test(name)
+      ) {
+        candidates.push(name);
+      }
+    }
+    candidates.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    return candidates[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Generates structured JSON using @google/genai `responseJsonSchema`
- * derived directly from the zod contract. Supports both raw `images` and
- * explicitly labeled `contentParts` (e.g. Question Paper vs Student Sheet).
+ * derived directly from the zod contract.
+ * Automatically falls back across active Flash models (starting with gemini-3.8-flash),
+ * honors any replacement model suggested by Google's 404 message, and discovers an
+ * available Flash model via `models.list()` if all hardcoded IDs are retired.
  */
 export async function generateStructuredJson(params: {
   model: string;
@@ -98,12 +142,18 @@ export async function generateStructuredJson(params: {
   }
   parts.push({ text: params.prompt });
 
-  const candidateModels = Array.from(
-    new Set([params.model, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)),
+  const tried = new Set<string>();
+  const queue = Array.from(
+    new Set([params.model, "gemini-3.8-flash", "gemini-2.5-flash"].filter(Boolean)),
   );
-
+  let discoveredOnce = false;
   let lastErr: unknown = null;
-  for (const modelId of candidateModels) {
+
+  while (queue.length > 0) {
+    const modelId = queue.shift()!;
+    if (tried.has(modelId)) continue;
+    tried.add(modelId);
+
     try {
       const response = await ai.models.generateContent({
         model: modelId,
@@ -122,19 +172,30 @@ export async function generateStructuredJson(params: {
 
       return {
         text,
+        modelUsed: modelId,
         inputTokens: usage?.promptTokenCount ?? null,
         outputTokens: usage?.candidatesTokenCount ?? null,
       };
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      // Only fall back to next model if the model ID isn't found/supported or unavailable
-      const isModelIssue = /\b(404|NOT_FOUND|not found|unsupported|model.*not available)\b/i.test(msg);
+      const isModelIssue = /\b(404|NOT_FOUND|no longer available|not found|unsupported|model.*not available)\b/i.test(msg);
       if (!isModelIssue) throw err;
+
+      const suggested = extractSuggestedModel(msg);
+      if (suggested && !tried.has(suggested)) {
+        queue.unshift(suggested);
+      } else if (queue.length === 0 && !discoveredOnce) {
+        discoveredOnce = true;
+        const discovered = await discoverFlashModel(ai);
+        if (discovered && !tried.has(discovered)) {
+          queue.push(discovered);
+        }
+      }
     }
   }
 
-  throw lastErr instanceof Error ? lastErr : new Error("All configured Gemini models failed.");
+  throw new Error(formatGeminiError(lastErr));
 }
 
 /**

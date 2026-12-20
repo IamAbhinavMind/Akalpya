@@ -5,6 +5,7 @@ import { config } from "@/lib/config";
 import type { AiPass } from "@/lib/contracts";
 import { getRepo } from "@/lib/repo";
 import {
+  formatGeminiError,
   generateStructuredJson,
   type GeminiContentPart,
   type InlineImagePart,
@@ -106,7 +107,7 @@ export async function callGeminiStructured<T extends z.ZodTypeAny>(
           student_id: opts.studentId ?? null,
           answer_id: opts.answerId ?? null,
           pass: opts.pass,
-          model: opts.model,
+          model: first.modelUsed,
           prompt_version: config.promptVersion,
           latency_ms: Date.now() - startedAt,
           input_tokens: lastInputTokens,
@@ -144,7 +145,7 @@ export async function callGeminiStructured<T extends z.ZodTypeAny>(
       student_id: opts.studentId ?? null,
       answer_id: opts.answerId ?? null,
       pass: opts.pass,
-      model: opts.model,
+      model: repaired.modelUsed,
       prompt_version: config.promptVersion,
       latency_ms: Date.now() - startedAt,
       input_tokens: lastInputTokens,
@@ -156,7 +157,7 @@ export async function callGeminiStructured<T extends z.ZodTypeAny>(
 
     return repairedCheck.data;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = formatGeminiError(err);
     await repo.logAiRun({
       student_id: opts.studentId ?? null,
       answer_id: opts.answerId ?? null,

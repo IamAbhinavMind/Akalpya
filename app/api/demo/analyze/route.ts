@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { formatGeminiError } from "@/lib/ai/gemini";
 import {
   analyzeInstantAnswerSheet,
   MissingGeminiKeyError,
@@ -62,12 +63,12 @@ export async function POST(request: Request) {
         "Add GEMINI_API_KEY in Vercel Environment Variables, or paste your Gemini API key in the session key field on /demo.",
       );
     }
-    const msg = err instanceof Error ? err.message : "Could not analyze answer sheet.";
+    const msg = formatGeminiError(err);
     return apiError(
       502,
       "instant_analyze_failed",
-      msg,
-      "Verify your Gemini API key is valid and the uploaded pages are readable.",
+      msg || "Could not analyze answer sheet.",
+      "Please wait a moment and tap Retry, or try uploading fewer pages per batch.",
     );
   }
 }

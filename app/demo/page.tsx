@@ -372,8 +372,8 @@ export default function LiveDemoPage() {
 
     try {
       const encodedQuestions = await Promise.all(
-        questionPages.slice(0, 6).map(async (p, idx) => {
-          const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob, 1100, 0.7);
+        questionPages.slice(0, 12).map(async (p, idx) => {
+          const { mimeType, dataBase64 } = await blobToCompressedBase64(p.blob, 960, 0.64);
           return { mimeType, dataBase64, pageNo: idx + 1 };
         }),
       );
